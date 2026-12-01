@@ -3,6 +3,7 @@ package v1
 import (
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/hay-kot/httpkit/errchain"
@@ -81,6 +82,18 @@ func (ctrl *V1Controller) HandleEntityTemplatesUpdate() errchain.HandlerFunc {
 		auth := services.NewContext(r.Context())
 		if body.Family != nil && (auth.User == nil || !auth.User.IsSuperuser) {
 			return repo.EntityTemplateOut{}, validate.NewRequestError(errors.New("administrator access required"), http.StatusForbidden)
+		}
+		if body.Family != nil && strings.TrimSpace(*body.Family) != "" {
+			family := strings.TrimSpace(*body.Family)
+			models, err := ctrl.repo.EntityTemplates.GetAll(r.Context(), auth.GID)
+			if err != nil {
+				return repo.EntityTemplateOut{}, err
+			}
+			if !lo.ContainsBy(models, func(model repo.EntityTemplateSummary) bool {
+				return strings.TrimSpace(model.Family) == family
+			}) {
+				return repo.EntityTemplateOut{}, validate.NewRequestError(errors.New("unknown model family"), http.StatusBadRequest)
+			}
 		}
 		body.ID = ID
 		return ctrl.repo.EntityTemplates.Update(r.Context(), auth.GID, body)
