@@ -67,6 +67,47 @@ func (ctrl *V1Controller) HandleEntityTemplatesCreate() errchain.HandlerFunc {
 	return adapters.Action(fn, http.StatusCreated)
 }
 
+type templateFamilyUpdate struct {
+	IDs    []uuid.UUID `json:"ids" validate:"required,min=1,max=5000"`
+	Family *string     `json:"family" validate:"required,max=255"`
+}
+
+func (ctrl *V1Controller) HandleEntityTemplateFamiliesUpdate() errchain.HandlerFunc {
+	fn := func(r *http.Request, body templateFamilyUpdate) (ActionAmountResult, error) {
+		auth := services.NewContext(r.Context())
+		family := strings.TrimSpace(*body.Family)
+		if err := ctrl.validateTemplateFamily(r, auth.GID, family); err != nil {
+			return ActionAmountResult{}, err
+		}
+		ids := lo.Uniq(body.IDs)
+		updated, err := ctrl.repo.EntityTemplates.UpdateFamily(r.Context(), auth.GID, ids, family)
+		if err != nil {
+			return ActionAmountResult{}, err
+		}
+		if !updated {
+			return ActionAmountResult{}, validate.NewRequestError(errors.New("one or more models are unavailable in the active collection"), http.StatusConflict)
+		}
+		return ActionAmountResult{Completed: len(ids)}, nil
+	}
+	return adapters.Action(fn, http.StatusOK)
+}
+
+func (ctrl *V1Controller) validateTemplateFamily(r *http.Request, gid uuid.UUID, family string) error {
+	if family == "" {
+		return nil
+	}
+	models, err := ctrl.repo.EntityTemplates.GetAll(r.Context(), gid)
+	if err != nil {
+		return err
+	}
+	if !lo.ContainsBy(models, func(model repo.EntityTemplateSummary) bool {
+		return strings.TrimSpace(model.Family) == family
+	}) {
+		return validate.NewRequestError(errors.New("unknown model family"), http.StatusBadRequest)
+	}
+	return nil
+}
+
 // HandleEntityTemplatesUpdate godoc
 //
 //	@Summary	Update Entity Template
@@ -83,16 +124,9 @@ func (ctrl *V1Controller) HandleEntityTemplatesUpdate() errchain.HandlerFunc {
 		if body.Family != nil && (auth.User == nil || !auth.User.IsSuperuser) {
 			return repo.EntityTemplateOut{}, validate.NewRequestError(errors.New("administrator access required"), http.StatusForbidden)
 		}
-		if body.Family != nil && strings.TrimSpace(*body.Family) != "" {
-			family := strings.TrimSpace(*body.Family)
-			models, err := ctrl.repo.EntityTemplates.GetAll(r.Context(), auth.GID)
-			if err != nil {
+		if body.Family != nil {
+			if err := ctrl.validateTemplateFamily(r, auth.GID, strings.TrimSpace(*body.Family)); err != nil {
 				return repo.EntityTemplateOut{}, err
-			}
-			if !lo.ContainsBy(models, func(model repo.EntityTemplateSummary) bool {
-				return strings.TrimSpace(model.Family) == family
-			}) {
-				return repo.EntityTemplateOut{}, validate.NewRequestError(errors.New("unknown model family"), http.StatusBadRequest)
 			}
 		}
 		body.ID = ID

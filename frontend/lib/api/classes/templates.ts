@@ -25,6 +25,13 @@ export class TemplatesApi extends BaseAPI {
     return this.http.delete<void>({ url: route(`/templates/${id}`) });
   }
 
+  updateFamily(ids: string[], family: string) {
+    return this.http.patch<{ ids: string[]; family: string }, { completed: number }>({
+      url: route("/templates/family"),
+      body: { ids, family },
+    });
+  }
+
   update(id: string, body: EntityTemplateUpdate) {
     return this.http.put<EntityTemplateUpdate, EntityTemplateOut>({ url: route(`/templates/${id}`), body });
   }

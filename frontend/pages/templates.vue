@@ -125,6 +125,39 @@
     selectedTemplateIds.value = allTemplatesSelected.value ? [] : familyTemplates.value.map(template => template.id);
   };
 
+  const editingFamily = ref(false);
+  const targetFamily = ref<string | null>(null);
+  const updatingFamily = ref(false);
+
+  watch(activeFamily, () => {
+    editingFamily.value = false;
+    targetFamily.value = null;
+  });
+
+  async function updateSelectedFamily() {
+    if (!auth.user?.isSuperuser || updatingFamily.value || targetFamily.value === null) return;
+    const ids = [...selectedTemplateIds.value];
+    if (!ids.length) return;
+
+    updatingFamily.value = true;
+    try {
+      const { error, data } = await api.templates.updateFamily(ids, targetFamily.value);
+      if (error) {
+        toast.error("Changement impossible. Vérifie que les modèles sélectionnés appartiennent à la collection active.");
+        return;
+      }
+      selectedTemplateIds.value = [];
+      editingFamily.value = false;
+      targetFamily.value = null;
+      await refresh();
+      toast.success(`Famille mise à jour pour ${data.completed} modèle(s).`);
+    } catch {
+      toast.error("Impossible de confirmer le changement de famille.");
+    } finally {
+      updatingFamily.value = false;
+    }
+  }
+
   const deleteSelectedTemplates = async () => {
     if (!auth.user?.isSuperuser || !selectedTemplateIds.value.length) return;
     const { isCanceled } = await confirm.open(
@@ -330,11 +363,30 @@
         {{ $t("components.template.selected_count", { count: selectedTemplateIds.length }) }}
       </span>
       <div class="grow" />
-      <Button size="sm" variant="destructive" :disabled="!selectedTemplateIds.length" @click="deleteSelectedTemplates">
+      <Button size="sm" variant="outline" :disabled="!selectedTemplateIds.length || updatingFamily" @click="editingFamily = !editingFamily">
+        Modifier la famille
+      </Button>
+      <Button size="sm" variant="destructive" :disabled="!selectedTemplateIds.length || updatingFamily" @click="deleteSelectedTemplates">
         <MdiDelete class="mr-2" />
         {{ $t("components.template.delete_selected") }}
       </Button>
     </div>
+
+    <form
+      v-if="editingFamily && auth.user?.isSuperuser && selectedTemplateIds.length"
+      class="mb-3 flex flex-wrap items-end gap-3 rounded-md border p-3"
+      @submit.prevent="updateSelectedFamily"
+    >
+      <label class="grid gap-1 text-sm font-medium">
+        Famille de destination
+        <select v-model="targetFamily" :disabled="updatingFamily" class="rounded-md border bg-background p-2">
+          <option :value="null" disabled>Choisir une famille</option>
+          <option value="">Sans famille</option>
+          <option v-for="[family] in familyCards.filter(([name]) => name)" :key="family" :value="family">{{ family }}</option>
+        </select>
+      </label>
+      <Button type="submit" size="sm" :disabled="targetFamily === null || updatingFamily">Appliquer à la sélection</Button>
+    </form>
 
     <div v-if="activeFamily !== null && familyTemplates.length" class="flex flex-col gap-1">
       <TemplateCard

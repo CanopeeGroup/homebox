@@ -122,3 +122,34 @@ func TestEntityTemplatesRepository_Delete(t *testing.T) {
 	_, err = tRepos.EntityTemplates.GetOne(context.Background(), tGroup.ID, created.ID)
 	require.Error(t, err)
 }
+
+func TestEntityTemplatesRepository_UpdateFamilyIsAtomic(t *testing.T) {
+	ctx := context.Background()
+	data := templateFactory()
+	data.Family = "Original"
+	first, err := tRepos.EntityTemplates.Create(ctx, tGroup.ID, data)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = tRepos.EntityTemplates.Delete(ctx, tGroup.ID, first.ID) })
+	data.Name = fk.Str(10)
+	second, err := tRepos.EntityTemplates.Create(ctx, tGroup.ID, data)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = tRepos.EntityTemplates.Delete(ctx, tGroup.ID, second.ID) })
+
+	updated, err := tRepos.EntityTemplates.UpdateFamily(ctx, tGroup.ID, []uuid.UUID{first.ID, uuid.New()}, "")
+	require.NoError(t, err)
+	require.False(t, updated)
+	model, err := tRepos.EntityTemplates.GetOne(ctx, tGroup.ID, first.ID)
+	require.NoError(t, err)
+	require.Equal(t, "Original", model.Family)
+
+	updated, err = tRepos.EntityTemplates.UpdateFamily(ctx, tGroup.ID, []uuid.UUID{first.ID, second.ID}, "")
+	require.NoError(t, err)
+	require.True(t, updated)
+	for _, original := range []EntityTemplateOut{first, second} {
+		model, err := tRepos.EntityTemplates.GetOne(ctx, tGroup.ID, original.ID)
+		require.NoError(t, err)
+		assert.Empty(t, model.Family)
+		assert.Equal(t, original.Name, model.Name)
+		assert.Equal(t, original.DefaultModelNumber, model.DefaultModelNumber)
+	}
+}

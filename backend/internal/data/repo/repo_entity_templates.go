@@ -182,6 +182,28 @@ func (r *EntityTemplatesRepository) Create(ctx context.Context, gid uuid.UUID, d
 	return r.GetOne(ctx, gid, template.ID)
 }
 
+// UpdateFamily changes only the family of the selected models in the active collection.
+func (r *EntityTemplatesRepository) UpdateFamily(ctx context.Context, gid uuid.UUID, ids []uuid.UUID, family string) (bool, error) {
+	tx, err := r.db.Tx(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	count, err := tx.EntityTemplate.Update().
+		Where(entitytemplate.IDIn(ids...), entitytemplate.HasGroupWith(group.ID(gid))).
+		SetFamily(family).
+		Save(ctx)
+	if err != nil || count != len(ids) {
+		return false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	r.publishMutationEvent(gid)
+	return true, nil
+}
+
 func (r *EntityTemplatesRepository) Update(ctx context.Context, gid uuid.UUID, data EntityTemplateUpdate) (EntityTemplateOut, error) {
 	if err := assertEntityInGroup(ctx, r.db.Entity, gid, data.DefaultLocationID); err != nil { return EntityTemplateOut{}, err }
 	template, err := r.db.EntityTemplate.Query().Where(entitytemplate.ID(data.ID), entitytemplate.HasGroupWith(group.ID(gid))).Only(ctx)
