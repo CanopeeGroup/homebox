@@ -36,7 +36,7 @@ func (s *IOSheet) indexHeaders() {
 			s.custom = append(s.custom, i)
 		}
 
-		if (strings.HasPrefix(h, "HB.") || h == "HP.family") || strings.HasPrefix(h, "Subfolder-level") {
+		if strings.HasPrefix(h, "HB.") || strings.HasPrefix(h, "Subfolder-level") {
 			s.index[h] = i
 		}
 	}
@@ -123,6 +123,8 @@ func (s *IOSheet) Read(data io.Reader) error {
 	for i, header := range s.headers {
 		header = strings.TrimSpace(strings.TrimPrefix(header, "\uFEFF"))
 		switch strings.ToLower(header) {
+		case "hp.family":
+			header = "HB.family"
 		case "item name":
 			header = "HB.name"
 		case "model number":
@@ -496,7 +498,7 @@ func (s *IOSheet) CSV() ([][]string, error) {
 // location levels. Location rows have no object fields, so importing them cannot
 // accidentally create objects.
 func (s *IOSheet) CompactCSV() ([][]string, error) {
-	rows := [][]string{{"Subfolder-level1", "Subfolder-level2", "Subfolder-level3", "Subfolder-level4", "HB.name", "HB.model_number", "HB.quantity", "HP.family"}}
+	rows := [][]string{{"Subfolder-level1", "Subfolder-level2", "Subfolder-level3", "Subfolder-level4", "HB.name", "HB.model_number", "HB.quantity", "HB.family"}}
 	key := func(path LocationString) string {
 		names := make([]string, len(path))
 		for i, name := range path {

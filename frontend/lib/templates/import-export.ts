@@ -8,12 +8,12 @@ import type {
 
 export const TEMPLATE_EXPORT_FORMAT = "homebox-template-export";
 export const TEMPLATE_EXPORT_VERSION = 1;
-export const TEMPLATE_CSV_HEADERS = ["HB.name", "HB.model_number", "HP.family"] as const;
+export const TEMPLATE_CSV_HEADERS = ["HB.name", "HB.model_number", "HB.family"] as const;
 
 type PortableTemplateField = Omit<TemplateField, "id">;
 
 export interface PortableTemplate {
-  "HP.family"?: string;
+  "HB.family"?: string;
   name: string;
   description: string;
   notes: string;
@@ -46,7 +46,7 @@ export function createTemplateExport(templates: EntityTemplateOut[]): TemplateEx
     version: TEMPLATE_EXPORT_VERSION,
     exportedAt: new Date().toISOString(),
     templates: templates.map(template => ({
-      "HP.family": template["HP.family"] ?? "",
+      "HB.family": template["HB.family"] ?? "",
       name: template.name,
       description: template.description,
       notes: template.notes,
@@ -77,6 +77,7 @@ function hasValidTemplateShape(value: unknown): value is PortableTemplate {
 
   return (
     (value["HP.family"] === undefined || (typeof value["HP.family"] === "string" && value["HP.family"].length <= 255)) &&
+    (value["HB.family"] === undefined || (typeof value["HB.family"] === "string" && value["HB.family"].length <= 255)) &&
     typeof value.name === "string" &&
     value.name.length > 0 &&
     value.name.length <= 255 &&
@@ -121,7 +122,11 @@ export function parseTemplateExport(value: unknown): TemplateExportDocument {
     throw new Error("Invalid or unsupported Homebox template export");
   }
 
-  return value as unknown as TemplateExportDocument;
+  const document = value as unknown as TemplateExportDocument;
+  return { ...document, templates: document.templates.map(template => {
+    const { "HP.family": legacyFamily, ...current } = template as PortableTemplate & { "HP.family"?: string };
+    return { ...current, "HB.family": current["HB.family"] ?? legacyFamily };
+  }) };
 }
 
 function escapeCsvValue(value: string): string {
@@ -130,7 +135,7 @@ function escapeCsvValue(value: string): string {
 
 export function createTemplateCsv(templates: EntityTemplateOut[]): string {
   const rows = templates.map(template =>
-    [template.name, template.defaultModelNumber, template["HP.family"]].map(value => escapeCsvValue(value ?? "")).join(";")
+    [template.name, template.defaultModelNumber, template["HB.family"]].map(value => escapeCsvValue(value ?? "")).join(";")
   );
   return `\uFEFF${TEMPLATE_CSV_HEADERS.join(";")}\r\n${rows.join("\r\n")}\r\n`;
 }
@@ -192,12 +197,12 @@ export function parseTemplateCsv(csv: string): PortableTemplate[] {
   const articleIndex = headers.findIndex(header => header === "article" || header === "defaultmodelnumber" || header === "hb.modelnumber");
   if (nameIndex < 0 || articleIndex < 0) throw new Error("Invalid CSV template headers");
 
-  const familyIndex = headers.indexOf("hp.family");
+  const familyIndex = headers.includes("hb.family") ? headers.indexOf("hb.family") : headers.indexOf("hp.family");
   return rows
     .map(row => ({ family: row[familyIndex]?.trim() ?? "", name: row[nameIndex]?.trim() ?? "", modelNumber: row[articleIndex]?.trim() ?? "" }))
     .filter(row => row.name.length > 0)
     .map(row => ({
-      "HP.family": row.family,
+      "HB.family": row.family,
       name: row.name,
       description: "",
       notes: "",
@@ -232,7 +237,7 @@ export function toTemplateCreate(
   const tagIds = tags.filter(tag => tagNames.has(normalizedName(tag.name))).map(tag => tag.id);
 
   return {
-    "HP.family": template["HP.family"],
+    "HB.family": template["HB.family"],
     name: template.name,
     description: template.description,
     notes: template.notes,

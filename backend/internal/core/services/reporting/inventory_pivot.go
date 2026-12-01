@@ -29,7 +29,7 @@ func InventoryPivotXLSX(entities []repo.EntityOut, family func(string) string) (
 		return nil, err
 	}
 
-	headers := []any{"Numéro de modèle", "Quantité", "HP.family"}
+	headers := []any{"Numéro de modèle", "Quantité", "HB.family"}
 	if err = workbook.SetSheetRow(inventorySheetName, "A1", &headers); err != nil {
 		return nil, err
 	}

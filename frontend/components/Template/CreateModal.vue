@@ -63,7 +63,7 @@
 
     // Prepare the data with proper format for API
     const createData: EntityTemplateCreate = {
-      "HP.family": form.family,
+      "HB.family": form.family,
       name: form.name,
       description: "",
       notes: "",

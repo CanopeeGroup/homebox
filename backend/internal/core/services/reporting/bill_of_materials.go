@@ -18,7 +18,7 @@ type BillOfMaterialsEntry struct {
 	ModelNumber  string     `csv:"Model Number"`
 	Quantity     float64    `csv:"Quantity"`
 	Price        float64    `csv:"Price"`
-	Family       string     `csv:"HP.family"`
+	Family       string     `csv:"HB.family"`
 	TotalPrice   float64    `csv:"Total Price"`
 }
 

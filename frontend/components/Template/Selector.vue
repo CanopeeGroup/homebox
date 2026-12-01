@@ -349,7 +349,7 @@
   const allFilteredTemplates = computed(() => {
     if (!templates.value) return [];
     return fuzzysort
-      .go(search.value, templates.value, { keys: ["name", "defaultModelNumber", "HP.family"], all: true })
+      .go(search.value, templates.value, { keys: ["name", "defaultModelNumber", "HB.family"], all: true })
       .map(i => i.obj);
   });
   const filteredTemplates = computed(() => allFilteredTemplates.value.slice(0, visibleTemplateLimit.value));

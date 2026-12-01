@@ -43,7 +43,7 @@ type (
 	}
 
 	EntityTemplateCreate struct {
-		Family string `json:"HP.family" validate:"max=255"`
+		Family string `json:"HB.family" validate:"max=255"`
 		DefaultQuantity        *float64     `json:"defaultQuantity,omitempty" extensions:"x-nullable"`
 		DefaultName            *string      `json:"defaultName,omitempty" validate:"omitempty,max=255" extensions:"x-nullable"`
 		DefaultDescription     *string      `json:"defaultDescription,omitempty" validate:"omitempty,max=1000" extensions:"x-nullable"`
@@ -85,7 +85,7 @@ type (
 	}
 
 	EntityTemplateSummary struct {
-		Family string `json:"HP.family"`
+		Family string `json:"HB.family"`
 		ID                 uuid.UUID `json:"id"`
 		Name               string    `json:"name"`
 		Description        string    `json:"description"`
@@ -95,7 +95,7 @@ type (
 	}
 
 	EntityTemplateOut struct {
-		Family string `json:"HP.family"`
+		Family string `json:"HB.family"`
 		CreatedAt time.Time `json:"createdAt"`
 		UpdatedAt time.Time `json:"updatedAt"`
 		DefaultLocation        *TemplateLocationSummary `json:"defaultLocation"`

@@ -76,10 +76,10 @@ describe("template import/export", () => {
   });
 
   test("round-trips the family in the semicolon-delimited CSV", () => {
-    const csv = createTemplateCsv([{ ...template, name: 'Laptop; 13"', defaultModelNumber: 'FR"13', "HP.family": 'Informatique' }]);
+    const csv = createTemplateCsv([{ ...template, name: 'Laptop; 13"', defaultModelNumber: 'FR"13', "HB.family": 'Informatique' }]);
 
-    expect(parseTemplateCsv(csv)[0]?.["HP.family"]).toBe("Informatique");
-    expect(csv).toContain("HB.name;HB.model_number;HP.family\r\n");
+    expect(parseTemplateCsv(csv)[0]?.["HB.family"]).toBe("Informatique");
+    expect(csv).toContain("HB.name;HB.model_number;HB.family\r\n");
     expect(csv).toContain('"Laptop; 13""";"FR""13"');
   });
 

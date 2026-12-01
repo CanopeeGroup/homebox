@@ -242,9 +242,9 @@
               <dt class="text-muted-foreground">{{ $t("components.template.form.item_description") }}</dt>
               <dd class="max-w-[200px] truncate">{{ template.defaultDescription }}</dd>
             </div>
-            <div v-if="template['HP.family']" class="flex justify-between">
+            <div v-if="template['HB.family']" class="flex justify-between">
               <dt>Famille</dt>
-              <dd>{{ template["HP.family"] }}</dd>
+              <dd>{{ template["HB.family"] }}</dd>
             </div>
             <div v-if="template.defaultModelNumber" class="flex justify-between">
               <dt class="text-muted-foreground">{{ $t("components.template.form.model_number") }}</dt>

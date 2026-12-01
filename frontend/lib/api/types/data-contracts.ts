@@ -873,7 +873,7 @@ export interface EntitySummary {
 }
 
 export interface EntityTemplateCreate {
-  "HP.family"?: string;
+  "HB.family"?: string;
   /** @maxLength 1000 */
   defaultDescription?: string | null;
   defaultInsured: boolean;
@@ -909,7 +909,7 @@ export interface EntityTemplateCreate {
 }
 
 export interface EntityTemplateOut {
-  "HP.family"?: string;
+  "HB.family"?: string;
   createdAt: Date | string;
   defaultDescription: string;
   defaultInsured: boolean;
@@ -937,7 +937,7 @@ export interface EntityTemplateOut {
 }
 
 export interface EntityTemplateSummary {
-  "HP.family"?: string;
+  "HB.family"?: string;
   createdAt: Date | string;
   /** Default model reference used by template search. */
   defaultModelNumber: string;

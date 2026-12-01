@@ -69,7 +69,7 @@
       for (const model of data) {
         const reference = model.defaultModelNumber?.trim().toLowerCase();
         if (!reference) continue;
-        const family = model["HP.family"] ?? "";
+        const family = model["HB.family"] ?? "";
         const previous = families.get(reference);
         families.set(reference, previous === undefined || previous === family ? family : "");
       }
@@ -87,7 +87,7 @@
     const enabledColumns = columns.filter(c => c.id !== undefined && c.getIsVisible() && c.getCanHide()).map(c => c.id);
 
     // create CSV header (escaped)
-    const header = [...enabledColumns, "HP.family"].map(formatValueAsCsvField).join(",");
+    const header = [...enabledColumns, "HB.family"].map(formatValueAsCsvField).join(",");
 
     // map each item to a row matching enabled columns order, escaping each field
     const rows = items.map(item =>
@@ -118,12 +118,12 @@
       enabledColumns.forEach(col => {
         obj[col] = item.original[col as keyof EntitySummary] ?? null;
       });
-      obj["HP.family"] = family(item.original);
+      obj["HB.family"] = family(item.original);
       return obj;
     });
 
     const exportObj = {
-      headers: [...enabledColumns, "HP.family"],
+      headers: [...enabledColumns, "HB.family"],
       data,
     };
 
