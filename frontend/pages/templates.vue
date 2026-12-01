@@ -76,12 +76,35 @@
   const importing = ref(false);
   const exporting = ref(false);
   const selectedTemplateIds = ref<string[]>([]);
+  const route = useRoute();
+  const activeFamily = computed(() => typeof route.query.family === "string" ? route.query.family : null);
+  const familyLabel = (family: string) => family || "Sans famille";
+  const families = computed(() => {
+    const groups = new Map<string, EntityTemplateSummary[]>();
+    for (const template of templates.value) {
+      const family = template["HB.family"]?.trim() ?? "";
+      const members = groups.get(family);
+      if (members) members.push(template);
+      else groups.set(family, [template]);
+    }
+    return groups;
+  });
+  const familyCards = computed(() => [...families.value.entries()].sort(([a], [b]) =>
+    a && b ? a.localeCompare(b, "fr", { numeric: true }) : Number(!a) - Number(!b)
+  ));
+  const familyTemplates = computed(() => families.value.get(activeFamily.value ?? "") ?? []);
+
+  watch(activeFamily, () => {
+    currentPage.value = 1;
+    selectedTemplateIds.value = [];
+  });
+
   const pageSize = 100;
   const currentPage = ref(1);
-  const totalPages = computed(() => Math.max(1, Math.ceil((templates.value?.length ?? 0) / pageSize)));
+  const totalPages = computed(() => Math.max(1, Math.ceil(familyTemplates.value.length / pageSize)));
   const paginatedTemplates = computed(() => {
     const start = (currentPage.value - 1) * pageSize;
-    return (templates.value ?? []).slice(start, start + pageSize);
+    return familyTemplates.value.slice(start, start + pageSize);
   });
 
   watch(totalPages, pageCount => {
@@ -89,7 +112,7 @@
   });
   const selectedTemplateIdSet = computed(() => new Set(selectedTemplateIds.value));
   const allTemplatesSelected = computed(
-    () => !!templates.value?.length && templates.value.every(template => selectedTemplateIdSet.value.has(template.id))
+    () => familyTemplates.value.length > 0 && familyTemplates.value.every(template => selectedTemplateIdSet.value.has(template.id))
   );
 
   const setTemplateSelected = (id: string, selected: boolean) => {
@@ -99,7 +122,7 @@
   };
 
   const toggleAllTemplates = () => {
-    selectedTemplateIds.value = allTemplatesSelected.value ? [] : (templates.value ?? []).map(template => template.id);
+    selectedTemplateIds.value = allTemplatesSelected.value ? [] : familyTemplates.value.map(template => template.id);
   };
 
   const deleteSelectedTemplates = async () => {
@@ -236,7 +259,12 @@
 <template>
   <BaseContainer>
     <div class="mb-4 flex flex-wrap justify-between gap-2">
-      <BaseSectionHeader>{{ $t("pages.templates.title") }}</BaseSectionHeader>
+      <div>
+        <NuxtLink v-if="activeFamily !== null" to="/templates" class="mb-2 inline-flex items-center gap-1 text-sm text-primary hover:underline">
+          <MdiChevronLeft /> Toutes les familles
+        </NuxtLink>
+        <BaseSectionHeader>{{ activeFamily === null ? $t("pages.templates.title") : familyLabel(activeFamily) }}</BaseSectionHeader>
+      </div>
       <div class="flex flex-wrap justify-end gap-2">
         <input
           ref="jsonImportInput"
@@ -277,7 +305,19 @@
 
     <TemplateCreateModal @created="handleRefresh" />
 
-    <div v-if="auth.user?.isSuperuser && templates?.length" class="mb-3 flex flex-wrap items-center gap-3 rounded-md border px-3 py-2">
+    <div v-if="activeFamily === null && familyCards.length" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      <NuxtLink
+        v-for="[family, members] in familyCards"
+        :key="family"
+        :to="{ path: '/templates', query: { family } }"
+        class="flex min-w-0 items-center justify-between gap-3 rounded-lg border bg-card p-4 text-card-foreground shadow-sm hover:border-primary focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <span class="break-words font-medium">{{ familyLabel(family) }}</span>
+        <span class="shrink-0 text-sm text-muted-foreground">{{ members.length }} {{ members.length > 1 ? "modèles" : "modèle" }}</span>
+      </NuxtLink>
+    </div>
+
+    <div v-if="activeFamily !== null && auth.user?.isSuperuser && familyTemplates.length" class="mb-3 flex flex-wrap items-center gap-3 rounded-md border px-3 py-2">
       <Checkbox
         :model-value="allTemplatesSelected ? true : selectedTemplateIds.length ? 'indeterminate' : false"
         :aria-label="$t('components.template.select_all')"
@@ -296,7 +336,7 @@
       </Button>
     </div>
 
-    <div v-if="templates && templates.length > 0" class="flex flex-col gap-1">
+    <div v-if="activeFamily !== null && familyTemplates.length" class="flex flex-col gap-1">
       <TemplateCard
         v-for="tpl in paginatedTemplates"
         class="template-row"
@@ -311,7 +351,7 @@
       />
     </div>
 
-    <div v-if="templates && templates.length > 0" class="mt-4 flex items-center justify-center gap-3">
+    <div v-if="activeFamily !== null && familyTemplates.length" class="mt-4 flex items-center justify-center gap-3">
       <Button
         size="icon"
         variant="outline"
@@ -335,7 +375,7 @@
       </Button>
     </div>
 
-    <div v-else class="flex flex-col items-center justify-center py-12 text-center">
+    <div v-if="!templatesLoading && (activeFamily === null ? !familyCards.length : !familyTemplates.length)" class="flex flex-col items-center justify-center py-12 text-center">
       <p class="mb-4 text-muted-foreground">
         {{ $t("pages.templates.no_templates") }}
       </p>
