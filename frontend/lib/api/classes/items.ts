@@ -201,15 +201,22 @@ export class ItemsApi extends BaseAPI {
   async importWithProgress(file: File, corrections: Record<number, string>, onProgress: (done: number, total: number) => void, productCorrections: Record<number, { modelNumber?: string; closed?: boolean }> = {}) {
     const data = new FormData();
     data.append("csv", file);
-    data.append("corrections", JSON.stringify(corrections));
+    const selectedModels = Object.fromEntries(Object.entries(corrections).filter(([, id]) => id.trim() !== ""));
+    data.append("corrections", JSON.stringify(selectedModels));
     data.append("productCorrections", JSON.stringify(productCorrections));
 
-    const result = await this.http.post<FormData, unknown>({
+    const result = await this.http.post<FormData, { error?: string }>({
       url: route("/entities/import"),
       headers: { Accept: "application/x-ndjson" },
       data,
     });
-    if (result.error || !result.response.body) throw new Error("CSV import request failed");
+    if (result.error) {
+      return {
+        type: "error" as const,
+        message: result.data?.error || `Le serveur a refusé la demande d’import (HTTP ${result.status}).`,
+      };
+    }
+    if (!result.response.body) throw new Error("CSV import response has no body");
 
     const reader = result.response.body.pipeThrough(new TextDecoderStream()).getReader();
     let pending = "";

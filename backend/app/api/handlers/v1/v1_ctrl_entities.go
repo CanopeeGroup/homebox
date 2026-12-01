@@ -464,6 +464,29 @@ func (ctrl *V1Controller) HandleGetAllCustomFieldValues() errchain.HandlerFunc {
 	return adapters.Query(fn, http.StatusOK)
 }
 
+// parseCSVModelCorrections tolerates empty selections from older import forms.
+func parseCSVModelCorrections(raw string) (map[int]uuid.UUID, error) {
+	selections := make(map[int]string)
+	if raw != "" {
+		if err := json.Unmarshal([]byte(raw), &selections); err != nil {
+			return nil, err
+		}
+	}
+	corrections := make(map[int]uuid.UUID, len(selections))
+	for row, selection := range selections {
+		selection = strings.TrimSpace(selection)
+		if selection == "" {
+			continue
+		}
+		id, err := uuid.Parse(selection)
+		if err != nil {
+			return nil, fmt.Errorf("ligne %d : identifiant de modèle invalide", row)
+		}
+		corrections[row] = id
+	}
+	return corrections, nil
+}
+
 // HandleEntitiesImport godoc
 //
 //	@Summary	Import Entities
@@ -490,11 +513,9 @@ func (ctrl *V1Controller) HandleEntitiesImport() errchain.HandlerFunc {
 		}
 		defer func() { _ = file.Close() }()
 
-		var corrections map[int]uuid.UUID
-		if raw := r.FormValue("corrections"); raw != "" {
-			if err := json.Unmarshal([]byte(raw), &corrections); err != nil {
-				return validate.NewRequestError(err, http.StatusBadRequest)
-			}
+		corrections, err := parseCSVModelCorrections(r.FormValue("corrections"))
+		if err != nil {
+			return validate.NewRequestError(err, http.StatusBadRequest)
 		}
 
 		var productCorrections map[int]services.CSVProductCorrection
