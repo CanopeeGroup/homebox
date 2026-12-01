@@ -71,6 +71,7 @@
 
   const csvImportInput = ref<HTMLInputElement>();
   const importing = ref(false);
+  const importProgress = ref<{ processed: number; total: number } | null>(null);
   const exporting = ref(false);
   const selectedTemplateIds = ref<string[]>([]);
   const route = useRoute();
@@ -249,6 +250,8 @@
   };
 
   const createImportedTemplates = async (portableTemplates: PortableTemplate[]) => {
+    const progress = reactive({ processed: 0, total: portableTemplates.length });
+    importProgress.value = progress;
     const existingNames = new Set((templates.value ?? []).map(template => template.name.trim().toLocaleLowerCase()));
     let imported = 0;
     let skipped = 0;
@@ -257,21 +260,25 @@
     // Import sequentially to avoid flooding the API with large catalogs
     // (the exported catalog can contain well over a thousand templates).
     for (const template of portableTemplates) {
-      const normalized = template.name.trim().toLocaleLowerCase();
-      if (!normalized || existingNames.has(normalized)) {
-        skipped++;
-        continue;
-      }
+      try {
+        const normalized = template.name.trim().toLocaleLowerCase();
+        if (!normalized || existingNames.has(normalized)) {
+          skipped++;
+          continue;
+        }
 
-      const result = await api.templates.create(toTemplateCreate(template, [], []));
-      if (result.error) {
-        failures.push(template.name);
-        console.error("Template CSV import failed", template.name, result.error);
-        continue;
-      }
+        const result = await api.templates.create(toTemplateCreate(template, [], []));
+        if (result.error) {
+          failures.push(template.name);
+          console.error("Template CSV import failed", template.name, result.error);
+          continue;
+        }
 
-      existingNames.add(normalized);
-      imported++;
+        existingNames.add(normalized);
+        imported++;
+      } finally {
+        progress.processed++;
+      }
     }
 
     await refresh();
@@ -288,7 +295,7 @@
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     input.value = "";
-    if (!file) return;
+    if (!file || importing.value) return;
 
     importing.value = true;
     try {
@@ -297,6 +304,7 @@
     } catch {
       toast.error(t("components.template.toast.import_failed"));
     } finally {
+      importProgress.value = null;
       importing.value = false;
     }
   };
@@ -334,6 +342,21 @@
     </div>
 
     <TemplateCreateModal @created="handleRefresh" />
+
+    <div v-if="importing" class="mb-3 space-y-2 rounded-md border p-3">
+      <p class="text-sm font-medium" role="status">
+        <template v-if="importProgress">
+          Import des modèles · {{ importProgress.processed }} / {{ importProgress.total }} traités
+        </template>
+        <template v-else>Lecture du fichier CSV…</template>
+      </p>
+      <progress
+        class="block h-2 w-full accent-primary"
+        :value="importProgress?.processed"
+        :max="importProgress?.total || 1"
+        aria-label="Progression de l’import des modèles"
+      />
+    </div>
 
     <div v-if="deletionProgress" class="mb-3 space-y-2 rounded-md border p-3">
       <p class="text-sm font-medium" role="status">
