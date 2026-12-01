@@ -33,7 +33,7 @@ func (EntityTemplate) Indexes() []ent.Index {
 func (EntityTemplate) Fields() []ent.Field {
 	return []ent.Field{
 		// Notes for the template (instructions, hints, etc.)
-		field.String("family").MaxLen(255).Default("").Immutable(),
+		field.String("family").MaxLen(255).Default(""),
 		field.String("notes").
 			MaxLen(1000).
 			Optional(),

@@ -1,6 +1,7 @@
 package v1
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/google/uuid"
@@ -8,6 +9,7 @@ import (
 	"github.com/samber/lo"
 	"github.com/sysadminsmedia/homebox/backend/internal/core/services"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/repo"
+	"github.com/sysadminsmedia/homebox/backend/internal/sys/validate"
 	"github.com/sysadminsmedia/homebox/backend/internal/web/adapters"
 )
 
@@ -77,6 +79,9 @@ func (ctrl *V1Controller) HandleEntityTemplatesCreate() errchain.HandlerFunc {
 func (ctrl *V1Controller) HandleEntityTemplatesUpdate() errchain.HandlerFunc {
 	fn := func(r *http.Request, ID uuid.UUID, body repo.EntityTemplateUpdate) (repo.EntityTemplateOut, error) {
 		auth := services.NewContext(r.Context())
+		if body.Family != nil && (auth.User == nil || !auth.User.IsSuperuser) {
+			return repo.EntityTemplateOut{}, validate.NewRequestError(errors.New("administrator access required"), http.StatusForbidden)
+		}
 		body.ID = ID
 		return ctrl.repo.EntityTemplates.Update(r.Context(), auth.GID, body)
 	}

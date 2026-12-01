@@ -73,6 +73,20 @@ func (_u *EntityTemplateUpdate) ClearDescription() *EntityTemplateUpdate {
 	return _u
 }
 
+// SetFamily sets the "family" field.
+func (_u *EntityTemplateUpdate) SetFamily(v string) *EntityTemplateUpdate {
+	_u.mutation.SetFamily(v)
+	return _u
+}
+
+// SetNillableFamily sets the "family" field if the given value is not nil.
+func (_u *EntityTemplateUpdate) SetNillableFamily(v *string) *EntityTemplateUpdate {
+	if v != nil {
+		_u.SetFamily(*v)
+	}
+	return _u
+}
+
 // SetNotes sets the "notes" field.
 func (_u *EntityTemplateUpdate) SetNotes(v string) *EntityTemplateUpdate {
 	_u.mutation.SetNotes(v)
@@ -433,6 +447,11 @@ func (_u *EntityTemplateUpdate) check() error {
 			return &ValidationError{Name: "description", err: fmt.Errorf(`ent: validator failed for field "EntityTemplate.description": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.Family(); ok {
+		if err := entitytemplate.FamilyValidator(v); err != nil {
+			return &ValidationError{Name: "family", err: fmt.Errorf(`ent: validator failed for field "EntityTemplate.family": %w`, err)}
+		}
+	}
 	if v, ok := _u.mutation.Notes(); ok {
 		if err := entitytemplate.NotesValidator(v); err != nil {
 			return &ValidationError{Name: "notes", err: fmt.Errorf(`ent: validator failed for field "EntityTemplate.notes": %w`, err)}
@@ -492,6 +511,9 @@ func (_u *EntityTemplateUpdate) sqlSave(ctx context.Context) (_node int, err err
 	}
 	if _u.mutation.DescriptionCleared() {
 		_spec.ClearField(entitytemplate.FieldDescription, field.TypeString)
+	}
+	if value, ok := _u.mutation.Family(); ok {
+		_spec.SetField(entitytemplate.FieldFamily, field.TypeString, value)
 	}
 	if value, ok := _u.mutation.Notes(); ok {
 		_spec.SetField(entitytemplate.FieldNotes, field.TypeString, value)
@@ -721,6 +743,20 @@ func (_u *EntityTemplateUpdateOne) SetNillableDescription(v *string) *EntityTemp
 // ClearDescription clears the value of the "description" field.
 func (_u *EntityTemplateUpdateOne) ClearDescription() *EntityTemplateUpdateOne {
 	_u.mutation.ClearDescription()
+	return _u
+}
+
+// SetFamily sets the "family" field.
+func (_u *EntityTemplateUpdateOne) SetFamily(v string) *EntityTemplateUpdateOne {
+	_u.mutation.SetFamily(v)
+	return _u
+}
+
+// SetNillableFamily sets the "family" field if the given value is not nil.
+func (_u *EntityTemplateUpdateOne) SetNillableFamily(v *string) *EntityTemplateUpdateOne {
+	if v != nil {
+		_u.SetFamily(*v)
+	}
 	return _u
 }
 
@@ -1097,6 +1133,11 @@ func (_u *EntityTemplateUpdateOne) check() error {
 			return &ValidationError{Name: "description", err: fmt.Errorf(`ent: validator failed for field "EntityTemplate.description": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.Family(); ok {
+		if err := entitytemplate.FamilyValidator(v); err != nil {
+			return &ValidationError{Name: "family", err: fmt.Errorf(`ent: validator failed for field "EntityTemplate.family": %w`, err)}
+		}
+	}
 	if v, ok := _u.mutation.Notes(); ok {
 		if err := entitytemplate.NotesValidator(v); err != nil {
 			return &ValidationError{Name: "notes", err: fmt.Errorf(`ent: validator failed for field "EntityTemplate.notes": %w`, err)}
@@ -1173,6 +1214,9 @@ func (_u *EntityTemplateUpdateOne) sqlSave(ctx context.Context) (_node *EntityTe
 	}
 	if _u.mutation.DescriptionCleared() {
 		_spec.ClearField(entitytemplate.FieldDescription, field.TypeString)
+	}
+	if value, ok := _u.mutation.Family(); ok {
+		_spec.SetField(entitytemplate.FieldFamily, field.TypeString, value)
 	}
 	if value, ok := _u.mutation.Notes(); ok {
 		_spec.SetField(entitytemplate.FieldNotes, field.TypeString, value)

@@ -64,6 +64,7 @@ type (
 	}
 
 	EntityTemplateUpdate struct {
+		Family *string `json:"HB.family,omitempty" validate:"omitempty,max=255"`
 		DefaultQuantity        *float64     `json:"defaultQuantity,omitempty" extensions:"x-nullable"`
 		DefaultName            *string      `json:"defaultName,omitempty" validate:"omitempty,max=255" extensions:"x-nullable"`
 		DefaultDescription     *string      `json:"defaultDescription,omitempty" validate:"omitempty,max=1000" extensions:"x-nullable"`
@@ -186,6 +187,9 @@ func (r *EntityTemplatesRepository) Update(ctx context.Context, gid uuid.UUID, d
 	template, err := r.db.EntityTemplate.Query().Where(entitytemplate.ID(data.ID), entitytemplate.HasGroupWith(group.ID(gid))).Only(ctx)
 	if err != nil { return EntityTemplateOut{}, err }
 	updateQ := template.Update().SetName(data.Name).SetDescription(data.Description).SetNotes(data.Notes).SetNillableDefaultQuantity(data.DefaultQuantity).SetDefaultInsured(data.DefaultInsured).SetNillableDefaultName(data.DefaultName).SetNillableDefaultDescription(data.DefaultDescription).SetNillableDefaultManufacturer(data.DefaultManufacturer).SetNillableDefaultModelNumber(data.DefaultModelNumber).SetDefaultLifetimeWarranty(data.DefaultLifetimeWarranty).SetNillableDefaultWarrantyDetails(data.DefaultWarrantyDetails).SetIncludeWarrantyFields(data.IncludeWarrantyFields).SetIncludePurchaseFields(data.IncludePurchaseFields).SetIncludeSoldFields(data.IncludeSoldFields)
+	if data.Family != nil {
+		updateQ.SetFamily(strings.TrimSpace(*data.Family))
+	}
 	if data.DefaultLocationID != uuid.Nil { updateQ.SetLocationID(data.DefaultLocationID) } else { updateQ.ClearLocation() }
 	if data.DefaultTagIDs != nil && len(*data.DefaultTagIDs) > 0 { updateQ.SetDefaultTagIds(*data.DefaultTagIDs) } else { updateQ.ClearDefaultTagIds() }
 	_, err = updateQ.Save(ctx)

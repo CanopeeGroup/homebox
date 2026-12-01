@@ -55,6 +55,7 @@
   }
 
   const updating = ref(false);
+  const family = ref("");
   const updateData = reactive({
     id: "",
     name: "",
@@ -78,6 +79,7 @@
 
   function openUpdate() {
     if (!template.value) return;
+    family.value = template.value["HB.family"] ?? "";
     Object.assign(updateData, {
       id: template.value.id,
       name: template.value.name,
@@ -112,6 +114,9 @@
     // Prepare the data with proper format for API
     const payload = {
       ...updateData,
+      ...(auth.user?.isSuperuser && family.value.trim() !== (template.value?.["HB.family"] ?? "")
+        ? { "HB.family": family.value.trim() }
+        : {}),
       defaultLocationId: updateData.defaultLocation?.id ?? null,
     };
 
@@ -158,6 +163,7 @@
             :label="$t('components.template.form.model_number')"
             :max-length="255"
           />
+          <FormTextField v-if="auth.user?.isSuperuser" v-model="family" label="Famille" :max-length="255" />
         </div>
 
         <Separator class="my-2" />

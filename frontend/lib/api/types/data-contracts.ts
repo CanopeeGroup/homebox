@@ -948,6 +948,7 @@ export interface EntityTemplateSummary {
 }
 
 export interface EntityTemplateUpdate {
+  "HB.family"?: string;
   /** @maxLength 1000 */
   defaultDescription?: string | null;
   defaultInsured: boolean;
