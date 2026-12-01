@@ -9,11 +9,7 @@ export class ReportsAPI extends BaseAPI {
     return route("/reporting/bill-of-materials");
   }
 
-  inventoryPivotURL(tenant?: string): string {
-    if (tenant) {
-      return route("/reporting/inventory-pivot", { tenant });
-    }
-
-    return route("/reporting/inventory-pivot");
+  inventoryPivotURL(tenant?: string, families: string[] = []) {
+    return route("/reporting/inventory-pivot", { ...(tenant ? { tenant } : {}), family: families });
   }
 }

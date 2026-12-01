@@ -232,12 +232,8 @@ export class ItemsApi extends BaseAPI {
     }
   }
 
-  exportURL(tenant?: string) {
-    if (tenant) {
-      return route("/entities/export", { tenant });
-    }
-
-    return route("/entities/export");
+  exportURL(tenant?: string, families: string[] = []) {
+    return route("/entities/export", { ...(tenant ? { tenant } : {}), family: families });
   }
 
   // =========================================================================

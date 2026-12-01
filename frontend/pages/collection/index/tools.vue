@@ -1,6 +1,37 @@
 <template>
   <div>
     <AppImportDialog />
+    <DialogRoot v-model:open="inventoryExportOpen">
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Exporter l’inventaire {{ inventoryExportFormat === "xlsx" ? "Excel" : "CSV" }}</DialogTitle>
+          <DialogDescription>Choisis les familles de produits à inclure dans l’export.</DialogDescription>
+        </DialogHeader>
+        <p v-if="exportFamiliesLoading" role="status">Chargement des familles…</p>
+        <p v-else-if="exportFamiliesError" role="alert" class="text-sm text-destructive">
+          Impossible de charger les familles. L’export intégral reste disponible.
+        </p>
+        <label class="flex items-center gap-2 font-medium">
+          <input v-model="exportAllFamilies" type="checkbox" class="accent-primary" />
+          Toutes les familles
+        </label>
+        <div v-if="!exportFamiliesLoading && !exportFamiliesError" class="max-h-64 space-y-2 overflow-y-auto">
+          <label v-for="family in exportFamilyOptions" :key="family" class="flex items-center gap-2">
+            <input
+              type="checkbox"
+              class="accent-primary"
+              :checked="exportAllFamilies || selectedExportFamilies.includes(family)"
+              @change="toggleExportFamily(family)"
+            />
+            <span>{{ family || "Sans famille" }}</span>
+          </label>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" @click="inventoryExportOpen = false">Annuler</Button>
+          <Button :disabled="!exportAllFamilies && !selectedExportFamilies.length" @click="exportInventory">Exporter</Button>
+        </DialogFooter>
+      </DialogContent>
+    </DialogRoot>
     <BaseContainer class="m-0 flex flex-col gap-4 px-0">
       <BaseCard>
         <template #title>
@@ -11,7 +42,7 @@
           </BaseSectionHeader>
         </template>
         <div class="divide-y border-t px-6 pb-3">
-          <DetailAction @action="getInventoryPivot()">
+          <DetailAction @action="openInventoryExport('xlsx')">
             <template #title>{{ $t("tools.reports_set.inventory_pivot") }}</template>
             {{ $t("tools.reports_set.inventory_pivot_sub") }}
             <template #button> {{ $t("tools.reports_set.inventory_pivot_button") }} </template>
@@ -35,7 +66,7 @@
             <div v-html="DOMPurify.sanitize($t('tools.import_export_set.import_sub'))" />
             <template #button> {{ $t("tools.import_export_set.import_button") }} </template>
           </DetailAction>
-          <DetailAction @action="getExportCSV()">
+          <DetailAction @action="openInventoryExport('csv')">
             <template #title>{{ $t("tools.import_export_set.export") }}</template>
             {{ $t("tools.import_export_set.export_sub") }}
             <template #button> {{ $t("tools.import_export_set.export_button") }} </template>
@@ -184,6 +215,9 @@
 
 <script setup lang="ts">
   import DOMPurify from "dompurify";
+  import { DialogRoot } from "reka-ui";
+  import { Button } from "@/components/ui/button";
+  import { DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
   import { useI18n } from "vue-i18n";
   import { toast } from "@/components/ui/sonner";
   import MdiFileChart from "~icons/mdi/file-chart";
@@ -222,15 +256,61 @@
     return data;
   });
 
-  const getInventoryPivot = () => {
-    const url = api.reports.inventoryPivotURL(prefs.value.collectionId ?? undefined);
-    window.open(url, "_blank");
-  };
+  const inventoryExportOpen = ref(false);
+  const inventoryExportFormat = ref<"csv" | "xlsx">("csv");
+  const exportFamiliesLoading = ref(false);
+  const exportFamiliesError = ref(false);
+  const exportFamilyOptions = ref<string[]>([]);
+  const exportAllFamilies = ref(true);
+  const selectedExportFamilies = ref<string[]>([]);
 
-  const getExportCSV = () => {
-    const url = api.items.exportURL(prefs.value.collectionId ?? undefined);
+  async function openInventoryExport(format: "csv" | "xlsx") {
+    inventoryExportFormat.value = format;
+    exportAllFamilies.value = true;
+    selectedExportFamilies.value = [];
+    inventoryExportOpen.value = true;
+    if (exportFamiliesLoading.value) return;
+    exportFamiliesLoading.value = true;
+    exportFamiliesError.value = false;
+    try {
+      const { data, error } = await api.templates.getAll();
+      if (error) throw new Error("Unable to load model families");
+      const families = data.map(model => model["HB.family"]?.trim() ?? "").filter(Boolean);
+      exportFamilyOptions.value = [...new Set(families)].sort((a, b) => a.localeCompare(b, "fr", { numeric: true }));
+      exportFamilyOptions.value.push("");
+    } catch {
+      exportFamiliesError.value = true;
+    } finally {
+      exportFamiliesLoading.value = false;
+    }
+  }
+
+  watch(exportAllFamilies, all => {
+    if (!all) return;
+    selectedExportFamilies.value = [];
+  });
+
+  function toggleExportFamily(family: string) {
+    if (exportAllFamilies.value) {
+      selectedExportFamilies.value = exportFamilyOptions.value.filter(option => option !== family);
+      exportAllFamilies.value = false;
+    } else if (selectedExportFamilies.value.includes(family)) {
+      selectedExportFamilies.value = selectedExportFamilies.value.filter(option => option !== family);
+    } else {
+      selectedExportFamilies.value = [...selectedExportFamilies.value, family];
+    }
+  }
+
+  function exportInventory() {
+    if (!exportAllFamilies.value && !selectedExportFamilies.value.length) return;
+    const tenant = prefs.value.collectionId ?? undefined;
+    const families = exportAllFamilies.value ? [] : selectedExportFamilies.value;
+    const url = inventoryExportFormat.value === "xlsx"
+      ? api.reports.inventoryPivotURL(tenant, families)
+      : api.items.exportURL(tenant, families);
     window.open(url, "_blank");
-  };
+    inventoryExportOpen.value = false;
+  }
 
   const resetItemDateTimes = async () => {
     const { isCanceled } = await confirm.open(t("tools.actions_set.zero_datetimes_confirm"));

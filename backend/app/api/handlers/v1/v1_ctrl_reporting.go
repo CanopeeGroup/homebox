@@ -54,7 +54,7 @@ func (ctrl *V1Controller) HandleInventoryPivotExport() errchain.HandlerFunc {
 			return validate.NewRequestError(errors.New("tenant required"), http.StatusBadRequest)
 		}
 
-		xlsx, err := ctrl.svc.Entities.ExportInventoryPivotXLSX(r.Context(), tenant)
+		xlsx, err := ctrl.svc.Entities.ExportInventoryPivotXLSX(r.Context(), tenant, r.URL.Query()["family"]...)
 		if err != nil {
 			return err
 		}

@@ -624,7 +624,7 @@ func (svc *EntityService) patchCSVParentRefs(ctx context.Context, gid uuid.UUID,
 	return nil
 }
 
-func (svc *EntityService) ExportCSV(ctx context.Context, gid uuid.UUID, hbURL string) ([][]string, error) {
+func (svc *EntityService) ExportCSV(ctx context.Context, gid uuid.UUID, hbURL string, families ...string) ([][]string, error) {
 	ctx, span := entityServiceTracer().Start(ctx, "service.EntityService.ExportCSV",
 		trace.WithAttributes(attribute.String("group.id", gid.String())))
 	defer span.End()
@@ -660,6 +660,11 @@ func (svc *EntityService) ExportCSV(ctx context.Context, gid uuid.UUID, hbURL st
 	}
 	for i := range sheet.Rows {
 		sheet.Rows[i].Family = family(sheet.Rows[i].ModelNumber)
+	}
+	if len(families) > 0 {
+		sheet.Rows = lo.Filter(sheet.Rows, func(row reporting.ExportCSVRow, _ int) bool {
+			return !row.IsLocation && lo.Contains(families, row.Family)
+		})
 	}
 	rows, err := sheet.CompactCSV()
 	if err != nil {
@@ -704,7 +709,7 @@ func (svc *EntityService) ExportBillOfMaterialsCSV(ctx context.Context, gid uuid
 	return out, nil
 }
 
-func (svc *EntityService) ExportInventoryPivotXLSX(ctx context.Context, gid uuid.UUID) ([]byte, error) {
+func (svc *EntityService) ExportInventoryPivotXLSX(ctx context.Context, gid uuid.UUID, families ...string) ([]byte, error) {
 	ctx, span := entityServiceTracer().Start(ctx, "service.EntityService.ExportInventoryPivotXLSX",
 		trace.WithAttributes(attribute.String("group.id", gid.String())))
 	defer span.End()
@@ -726,6 +731,11 @@ func (svc *EntityService) ExportInventoryPivotXLSX(ctx context.Context, gid uuid
 	family, err := svc.exportModelFamilies(ctx, gid)
 	if err != nil {
 		return nil, err
+	}
+	if len(families) > 0 {
+		items = lo.Filter(items, func(item repo.EntityOut, _ int) bool {
+			return lo.Contains(families, family(item.ModelNumber))
+		})
 	}
 	out, err := reporting.InventoryPivotXLSX(items, family)
 	if err != nil {
