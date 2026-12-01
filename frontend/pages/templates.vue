@@ -157,6 +157,7 @@
 
   const selectedFamilies = ref<string[]>([]);
   const deletingTemplates = ref(false);
+  const deletionProgress = ref<{ processed: number; total: number } | null>(null);
   const selectedFamilyModels = computed(() =>
     selectedFamilies.value.flatMap(family => families.value.get(family) ?? [])
   );
@@ -179,6 +180,8 @@
       );
       if (isCanceled) return;
 
+      const progress = reactive({ processed: 0, total: ids.length });
+      deletionProgress.value = progress;
       let deleted = 0;
       const failedIds: string[] = [];
       for (const id of ids) {
@@ -188,6 +191,8 @@
           else deleted++;
         } catch {
           failedIds.push(id);
+        } finally {
+          progress.processed++;
         }
       }
       if (!fromFamilies) selectedTemplateIds.value = failedIds;
@@ -199,6 +204,7 @@
         toast.success(t("components.template.toast.deleted_selected", { count: deleted }));
       }
     } finally {
+      deletionProgress.value = null;
       deletingTemplates.value = false;
     }
   };
@@ -328,6 +334,18 @@
     </div>
 
     <TemplateCreateModal @created="handleRefresh" />
+
+    <div v-if="deletionProgress" class="mb-3 space-y-2 rounded-md border p-3">
+      <p class="text-sm font-medium" role="status">
+        Suppression des modèles · {{ deletionProgress.processed }} / {{ deletionProgress.total }} traités
+      </p>
+      <progress
+        class="block h-2 w-full accent-primary"
+        :value="deletionProgress.processed"
+        :max="deletionProgress.total"
+        aria-label="Progression de la suppression des modèles"
+      />
+    </div>
 
     <div v-if="activeFamily === null && familyCards.length">
       <div v-if="auth.user?.isSuperuser && selectedFamilyModels.length" class="mb-3 flex flex-wrap items-center gap-3">
