@@ -22,7 +22,7 @@ export type CSVModelIssue = {
   name: string;
   reference: string;
   location: string;
-  reason: "missing" | "unknown" | "ambiguous" | "unavailable" | "invalid_reference";
+  reason: "missing" | "unknown" | "ambiguous" | "unavailable" | "invalid_reference" | "invalid_family";
 };
 
 export type CSVImportEvent =
@@ -198,7 +198,7 @@ export class ItemsApi extends BaseAPI {
     });
   }
 
-  async importWithProgress(file: File, corrections: Record<number, string>, onProgress: (done: number, total: number) => void, productCorrections: Record<number, { modelNumber?: string; closed?: boolean }> = {}) {
+  async importWithProgress(file: File, corrections: Record<number, string>, onProgress: (done: number, total: number) => void, productCorrections: Record<number, { modelNumber?: string; closed?: boolean; family?: string }> = {}) {
     const data = new FormData();
     data.append("csv", file);
     const selectedModels = Object.fromEntries(Object.entries(corrections).filter(([, id]) => id.trim() !== ""));

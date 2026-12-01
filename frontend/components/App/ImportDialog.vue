@@ -78,6 +78,18 @@
                 Numéro de modèle manuel
                 <Input v-model="manualReferences[issue.row]" maxlength="255" :disabled="importLoading" />
               </label>
+              <label class="block text-sm">
+                Famille
+                <select
+                  :value="selectedFamilies[issue.row] ?? ''"
+                  @change="setIssueFamily(issue.row, $event)"
+                  :disabled="importLoading"
+                  class="w-full rounded border bg-background p-2"
+                >
+                  <option value="">Famille du CSV ou du modèle</option>
+                  <option v-for="family in familyOptions" :key="family" :value="family">{{ family }}</option>
+                </select>
+              </label>
               <label class="flex items-center gap-2 text-sm">
                 <input v-model="closedProducts[issue.row]" type="checkbox" :disabled="importLoading" />
                 Produit Fermé
@@ -138,6 +150,8 @@
   const corrections = ref<Record<number, string>>({});
   const manualReferences = ref<Record<number, string>>({});
   const closedProducts = ref<Record<number, boolean>>({});
+  const selectedFamilies = ref<Record<number, string>>({});
+  const familyOptions = ref<string[]>([]);
   const models = ref<EntityTemplateSummary[]>([]);
   const modelSearch = ref("");
   const page = ref(1);
@@ -151,6 +165,7 @@
     missing: "Référence manquante",
     unknown: "Référence inconnue",
     ambiguous: "Plusieurs modèles portent cette référence",
+    invalid_family: "La famille sélectionnée est indisponible",
     invalid_reference: "Numéro de modèle trop long",
     unavailable: "Le modèle sélectionné est indisponible",
   };
@@ -163,6 +178,8 @@
       corrections.value = {};
       manualReferences.value = {};
       closedProducts.value = {};
+      selectedFamilies.value = {};
+      familyOptions.value = [];
       models.value = [];
       modelSearch.value = "";
       page.value = 1;
@@ -174,6 +191,10 @@
     const query = modelSearch.value.trim().toLowerCase();
     return models.value.filter(model => `${model.defaultModelNumber} ${model.name}`.toLowerCase().includes(query));
   });
+
+  function setIssueFamily(row: number, event: Event) {
+    selectedFamilies.value[row] = (event.target as HTMLSelectElement).value;
+  }
 
   function filteredModels(selected?: string) {
     const options = matchingModels.value.slice(0, modelLimit);
@@ -203,10 +224,10 @@
     total.value = 0;
     const api = useUserApi();
     try {
-      const rows = new Set([...Object.keys(manualReferences.value), ...Object.keys(closedProducts.value)]);
+      const rows = new Set([...Object.keys(manualReferences.value), ...Object.keys(closedProducts.value), ...Object.keys(selectedFamilies.value)]);
       const productCorrections = Object.fromEntries([...rows].map(key => {
         const row = Number(key);
-        return [row, { modelNumber: manualReferences.value[row]?.trim(), closed: closedProducts.value[row] }];
+        return [row, { modelNumber: manualReferences.value[row]?.trim(), closed: closedProducts.value[row], family: selectedFamilies.value[row] }];
       }));
       const result = await api.items.importWithProgress(importCsv.value, corrections.value, (done, rows) => {
         processed.value = done;
@@ -216,13 +237,19 @@
       if (result.type === "corrections") {
         issues.value = result.issues;
         page.value = 1;
-        for (const issue of result.issues) corrections.value[issue.row] = "";
+        for (const issue of result.issues) {
+          if (issue.reason === "invalid_family") selectedFamilies.value[issue.row] = "";
+          else corrections.value[issue.row] = "";
+        }
         const { data, error } = await api.templates.getAll();
         if (error) {
           importError.value = "Le catalogue de modèles n’a pas pu être chargé. Rouvre la fenêtre pour réessayer.";
           return;
         }
         models.value = data.filter(model => model.defaultModelNumber?.trim());
+        const families = data.map(model => model["HB.family"]?.trim() ?? "");
+        familyOptions.value = [...new Set(families.filter(family => family && family !== "Produit Fermé"))]
+          .sort((a, b) => a.localeCompare(b, "fr", { numeric: true }));
         return;
       }
 

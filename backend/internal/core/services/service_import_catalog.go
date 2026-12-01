@@ -31,6 +31,7 @@ func (CSVModelIssues) Error() string { return "CSV rows require model correction
 type CSVProductCorrection struct {
 	ModelNumber string `json:"modelNumber"`
 	Closed      bool   `json:"closed"`
+	Family      string `json:"family"`
 }
 
 const closedProductLabel = "Produit Fermé"
@@ -39,7 +40,11 @@ const closedProductValue = "Oui"
 func matchCSVModels(rows []reporting.ExportCSVRow, models []repo.EntityTemplateSummary, corrections map[int]uuid.UUID, productCorrections map[int]CSVProductCorrection) error {
 	byID := make(map[uuid.UUID]repo.EntityTemplateSummary)
 	byReference := make(map[string][]repo.EntityTemplateSummary)
+	families := make(map[string]bool)
 	for _, model := range models {
+		if family := strings.TrimSpace(model.Family); family != "" && family != closedProductLabel {
+			families[family] = true
+		}
 		ref := strings.TrimSpace(model.DefaultModelNumber)
 		if ref != "" {
 			model.DefaultModelNumber = ref
@@ -66,6 +71,13 @@ func matchCSVModels(rows []reporting.ExportCSVRow, models []repo.EntityTemplateS
 		legacyClosed := strings.TrimSpace(row.Family) == closedProductLabel
 		if legacyClosed {
 			row.Family = ""
+		}
+		if family := strings.TrimSpace(product.Family); family != "" {
+			if !families[family] {
+				issues = append(issues, CSVModelIssue{Row: i + 2, Name: row.Name, Reference: row.ModelNumber, Location: strings.Join(row.Location, " / "), Reason: "invalid_family"})
+				continue
+			}
+			row.Family = family
 		}
 		if product.Closed || legacyClosed {
 			row.Fields = append(lo.Filter(row.Fields, func(field reporting.ExportItemFields, _ int) bool {
