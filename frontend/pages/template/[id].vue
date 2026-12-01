@@ -56,6 +56,8 @@
 
   const updating = ref(false);
   const family = ref("");
+  const familyOptions = ref<string[]>([]);
+  const familiesLoading = ref(false);
   const updateData = reactive({
     id: "",
     name: "",
@@ -77,9 +79,10 @@
     fields: [] as Array<{ id: string; name: string; type: "text"; textValue: string }>,
   });
 
-  function openUpdate() {
+  async function openUpdate() {
     if (!template.value) return;
-    family.value = template.value["HB.family"] ?? "";
+    family.value = template.value["HB.family"]?.trim() ?? "";
+    familyOptions.value = family.value ? [family.value] : [];
     Object.assign(updateData, {
       id: template.value.id,
       name: template.value.name,
@@ -106,6 +109,21 @@
       })),
     });
     openDialog(DialogID.UpdateTemplate);
+    if (!auth.user?.isSuperuser) return;
+
+    familiesLoading.value = true;
+    try {
+      const { data, error } = await api.templates.getAll();
+      if (error) throw new Error("Unable to load model families");
+      const families = data.map(model => model["HB.family"]?.trim() ?? "").filter(Boolean);
+      familyOptions.value = [...new Set([...familyOptions.value, ...families])].sort((a, b) =>
+        a.localeCompare(b, "fr", { numeric: true })
+      );
+    } catch {
+      toast.error("Impossible de charger les familles.");
+    } finally {
+      familiesLoading.value = false;
+    }
   }
 
   async function update() {
@@ -163,7 +181,13 @@
             :label="$t('components.template.form.model_number')"
             :max-length="255"
           />
-          <FormTextField v-if="auth.user?.isSuperuser" v-model="family" label="Famille" :max-length="255" />
+          <label v-if="auth.user?.isSuperuser" class="grid gap-1 text-sm font-medium">
+            Famille
+            <select v-model="family" :disabled="familiesLoading || updating" class="w-full rounded-md border bg-background p-2">
+              <option value="">Sans famille</option>
+              <option v-for="option in familyOptions" :key="option" :value="option">{{ option }}</option>
+            </select>
+          </label>
         </div>
 
         <Separator class="my-2" />
