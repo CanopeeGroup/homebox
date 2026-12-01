@@ -11,7 +11,7 @@
         <DialogTitle>{{ issues.length ? "Corriger les articles à importer" : $t("components.app.import_dialog.title") }}</DialogTitle>
         <DialogDescription>
           {{ issues.length
-            ? "Aucune ligne n’a été enregistrée. Choisis un modèle existant pour chaque ligne signalée."
+            ? "Aucune ligne n’a été enregistrée. Choisis un modèle du catalogue ou saisis le numéro de modèle pour chaque ligne signalée."
             : $t("components.app.import_dialog.description") }}
         </DialogDescription>
       </DialogHeader>
@@ -45,7 +45,7 @@
         <Input v-if="!issues.length" type="file" accept=".csv,.tsv" :disabled="importLoading" @change="setFile" />
         <template v-else>
           <p v-if="!models.length" class="text-sm">
-            Aucun modèle avec une référence n’est disponible. Ajoute les modèles dans le catalogue, puis relance l’import.
+            Aucun modèle avec une référence n’est disponible. Tu peux saisir le numéro de modèle manuellement.
           </p>
           <template v-else>
             <Input v-model="modelSearch" placeholder="Filtrer les modèles par nom ou référence" aria-label="Filtrer les modèles" />
@@ -64,7 +64,7 @@
               <select
                 :id="`import-model-${issue.row}`"
                 v-model="corrections[issue.row]"
-                :disabled="importLoading || !models.length"
+                :disabled="importLoading || !models.length || !!manualReferences[issue.row]?.trim()"
                 class="w-full rounded border bg-background p-2"
               >
                 <option value="">Choisir un modèle</option>
@@ -74,6 +74,14 @@
                   :value="model.id"
                 >{{ model.defaultModelNumber }} · {{ model.name }}</option>
               </select>
+              <label class="block text-sm">
+                Numéro de modèle manuel
+                <Input v-model="manualReferences[issue.row]" maxlength="255" :disabled="importLoading" />
+              </label>
+              <label class="flex items-center gap-2 text-sm">
+                <input v-model="closedProducts[issue.row]" type="checkbox" :disabled="importLoading" />
+                Produit Fermé
+              </label>
             </div>
           </div>
           <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
@@ -128,6 +136,8 @@
   const total = ref(0);
   const issues = ref<CSVModelIssue[]>([]);
   const corrections = ref<Record<number, string>>({});
+  const manualReferences = ref<Record<number, string>>({});
+  const closedProducts = ref<Record<number, boolean>>({});
   const models = ref<EntityTemplateSummary[]>([]);
   const modelSearch = ref("");
   const page = ref(1);
@@ -135,12 +145,13 @@
   const modelLimit = 100;
   const pageCount = computed(() => Math.ceil(issues.value.length / pageSize));
   const visibleIssues = computed(() => issues.value.slice((page.value - 1) * pageSize, page.value * pageSize));
-  const remaining = computed(() => issues.value.filter(issue => !corrections.value[issue.row]).length);
+  const remaining = computed(() => issues.value.filter(issue => !corrections.value[issue.row] && !manualReferences.value[issue.row]?.trim()).length);
   let collection: string | null | undefined;
   const reasons: Record<CSVModelIssue["reason"], string> = {
     missing: "Référence manquante",
     unknown: "Référence inconnue",
     ambiguous: "Plusieurs modèles portent cette référence",
+    invalid_reference: "Numéro de modèle trop long",
     unavailable: "Le modèle sélectionné est indisponible",
   };
 
@@ -150,6 +161,8 @@
       importError.value = "";
       issues.value = [];
       corrections.value = {};
+      manualReferences.value = {};
+      closedProducts.value = {};
       models.value = [];
       modelSearch.value = "";
       page.value = 1;
@@ -190,10 +203,15 @@
     total.value = 0;
     const api = useUserApi();
     try {
+      const rows = new Set([...Object.keys(manualReferences.value), ...Object.keys(closedProducts.value)]);
+      const productCorrections = Object.fromEntries([...rows].map(key => {
+        const row = Number(key);
+        return [row, { modelNumber: manualReferences.value[row]?.trim(), closed: closedProducts.value[row] }];
+      }));
       const result = await api.items.importWithProgress(importCsv.value, corrections.value, (done, rows) => {
         processed.value = done;
         total.value = rows;
-      });
+      }, productCorrections);
 
       if (result.type === "corrections") {
         issues.value = result.issues;

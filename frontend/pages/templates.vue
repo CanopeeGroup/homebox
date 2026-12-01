@@ -85,6 +85,7 @@
       if (members) members.push(template);
       else groups.set(family, [template]);
     }
+    if (!groups.has("Produit Fermé")) groups.set("Produit Fermé", []);
     return groups;
   });
   const familyCards = computed(() => [...families.value.entries()].sort(([a], [b]) =>
@@ -385,7 +386,7 @@
           class="flex min-w-0 items-center rounded-lg border bg-card text-card-foreground shadow-sm hover:border-primary"
         >
           <Checkbox
-            v-if="auth.user?.isSuperuser"
+            v-if="auth.user?.isSuperuser && members.length"
             class="ml-4"
             :model-value="selectedFamilies.includes(family)"
             :disabled="deletingTemplates"
@@ -435,7 +436,7 @@
         <select v-model="targetFamily" :disabled="updatingFamily" class="rounded-md border bg-background p-2">
           <option :value="null" disabled>Choisir une famille</option>
           <option value="">Sans famille</option>
-          <option v-for="[family] in familyCards.filter(([name]) => name)" :key="family" :value="family">{{ family }}</option>
+          <option v-for="[family] in familyCards.filter(([name, members]) => name && members.length)" :key="family" :value="family">{{ family }}</option>
         </select>
       </label>
       <Button type="submit" size="sm" :disabled="targetFamily === null || updatingFamily">Appliquer à la sélection</Button>

@@ -276,7 +276,7 @@
       const { data, error } = await api.templates.getAll();
       if (error) throw new Error("Unable to load model families");
       const families = data.map(model => model["HB.family"]?.trim() ?? "").filter(Boolean);
-      exportFamilyOptions.value = [...new Set(families)].sort((a, b) => a.localeCompare(b, "fr", { numeric: true }));
+      exportFamilyOptions.value = [...new Set([...families, "Produit Fermé"])].sort((a, b) => a.localeCompare(b, "fr", { numeric: true }));
       exportFamilyOptions.value.push("");
     } catch {
       exportFamiliesError.value = true;

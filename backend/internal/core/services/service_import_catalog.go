@@ -27,7 +27,14 @@ type CSVModelIssues []CSVModelIssue
 
 func (CSVModelIssues) Error() string { return "CSV rows require model corrections" }
 
-func matchCSVModels(rows []reporting.ExportCSVRow, models []repo.EntityTemplateSummary, corrections map[int]uuid.UUID) error {
+type CSVProductCorrection struct {
+	ModelNumber string `json:"modelNumber"`
+	Closed      bool   `json:"closed"`
+}
+
+const closedProductFamily = "Produit Fermé"
+
+func matchCSVModels(rows []reporting.ExportCSVRow, models []repo.EntityTemplateSummary, corrections map[int]uuid.UUID, productCorrections map[int]CSVProductCorrection) error {
 	byID := make(map[uuid.UUID]repo.EntityTemplateSummary)
 	byReference := make(map[string][]repo.EntityTemplateSummary)
 	for _, model := range models {
@@ -44,6 +51,25 @@ func matchCSVModels(rows []reporting.ExportCSVRow, models []repo.EntityTemplateS
 	for i := range rows {
 		row := &rows[i]
 		if row.LocationOnly || (strings.TrimSpace(row.Name) == "" && len(row.Location) == 0) {
+			continue
+		}
+
+		product := productCorrections[i+2]
+		manualReference := strings.TrimSpace(product.ModelNumber)
+		if manualReference != "" && len(manualReference) > 255 {
+			issues = append(issues, CSVModelIssue{Row: i + 2, Name: row.Name, Reference: manualReference, Location: strings.Join(row.Location, " / "), Reason: "invalid_reference"})
+			continue
+		}
+		if product.Closed {
+			row.Family = closedProductFamily
+		}
+		if manualReference != "" {
+			matches := byReference[strings.ToLower(manualReference)]
+			if len(matches) == 1 {
+				applyCSVModel(row, matches[0])
+			} else {
+				row.ModelNumber = manualReference
+			}
 			continue
 		}
 

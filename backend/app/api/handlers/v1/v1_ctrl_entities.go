@@ -497,6 +497,13 @@ func (ctrl *V1Controller) HandleEntitiesImport() errchain.HandlerFunc {
 			}
 		}
 
+		var productCorrections map[int]services.CSVProductCorrection
+		if raw := r.FormValue("productCorrections"); raw != "" {
+			if err := json.Unmarshal([]byte(raw), &productCorrections); err != nil {
+				return validate.NewRequestError(err, http.StatusBadRequest)
+			}
+		}
+
 		auth := services.NewContext(spanCtx)
 		stream := r.Header.Get("Accept") == "application/x-ndjson"
 		var progress func(int, int)
@@ -513,7 +520,7 @@ func (ctrl *V1Controller) HandleEntitiesImport() errchain.HandlerFunc {
 				}
 			}
 		}
-		count, err := ctrl.svc.Entities.ImportCatalogCSV(spanCtx, auth.GID, file, corrections, progress)
+		count, err := ctrl.svc.Entities.ImportCatalogCSV(spanCtx, auth.GID, file, corrections, progress, productCorrections)
 		var issues services.CSVModelIssues
 		if errors.As(err, &issues) {
 			if stream {

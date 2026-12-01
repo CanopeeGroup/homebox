@@ -187,17 +187,21 @@ func serializeLocation[T ~[]string](location T) string {
 var csvImportMu sync.Mutex
 
 func (svc *EntityService) CsvImport(ctx context.Context, gid uuid.UUID, data io.Reader) (int, error) {
-	return svc.csvImport(ctx, gid, data, nil, nil)
+	return svc.csvImport(ctx, gid, data, nil, nil, nil)
 }
 
-func (svc *EntityService) ImportCatalogCSV(ctx context.Context, gid uuid.UUID, data io.Reader, corrections map[int]uuid.UUID, progress func(int, int)) (int, error) {
+func (svc *EntityService) ImportCatalogCSV(ctx context.Context, gid uuid.UUID, data io.Reader, corrections map[int]uuid.UUID, progress func(int, int), productCorrections ...map[int]CSVProductCorrection) (int, error) {
 	if corrections == nil {
 		corrections = map[int]uuid.UUID{}
 	}
-	return svc.csvImport(ctx, gid, data, corrections, progress)
+	var products map[int]CSVProductCorrection
+	if len(productCorrections) > 0 {
+		products = productCorrections[0]
+	}
+	return svc.csvImport(ctx, gid, data, corrections, progress, products)
 }
 
-func (svc *EntityService) csvImport(ctx context.Context, gid uuid.UUID, data io.Reader, corrections map[int]uuid.UUID, progress func(int, int)) (int, error) {
+func (svc *EntityService) csvImport(ctx context.Context, gid uuid.UUID, data io.Reader, corrections map[int]uuid.UUID, progress func(int, int), products map[int]CSVProductCorrection) (int, error) {
 	// Serialize CSV imports so two uploads cannot create the same missing paths.
 	csvImportMu.Lock()
 	defer csvImportMu.Unlock()
@@ -224,7 +228,7 @@ func (svc *EntityService) csvImport(ctx context.Context, gid uuid.UUID, data io.
 		if err != nil {
 			return 0, err
 		}
-		if err := matchCSVModels(sheet.Rows, models, corrections); err != nil {
+		if err := matchCSVModels(sheet.Rows, models, corrections, products); err != nil {
 			return 0, err
 		}
 	}
