@@ -1,6 +1,7 @@
 package services
 
 import (
+ "context"
 	"fmt"
 	"strings"
 
@@ -68,4 +69,27 @@ func matchCSVModels(rows []reporting.ExportCSVRow, models []repo.EntityTemplateS
 		return issues
 	}
 	return nil
+}
+
+
+// exportModelFamilies uses the catalog reference shared by imported and manually created items.
+// Conflicting families for a reference are left blank.
+func (svc *EntityService) exportModelFamilies(ctx context.Context, gid uuid.UUID) (func(string) string, error) {
+	models, err := svc.repo.EntityTemplates.GetAll(ctx, gid)
+	if err != nil {
+		return nil, err
+	}
+	families := make(map[string]string)
+	for _, model := range models {
+		key := strings.ToLower(strings.TrimSpace(model.DefaultModelNumber))
+		if key == "" {
+			continue
+		}
+		if previous, found := families[key]; found && previous != model.Family {
+			families[key] = ""
+		} else {
+			families[key] = model.Family
+		}
+	}
+	return func(ref string) string { return families[strings.ToLower(strings.TrimSpace(ref))] }, nil
 }

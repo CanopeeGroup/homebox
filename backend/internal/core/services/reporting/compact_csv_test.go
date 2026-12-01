@@ -15,7 +15,7 @@ func TestCompactCSV(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(rows) != 2 || len(rows[0]) != 7 || rows[0][3] != "Subfolder-level4" || rows[1][4] != "Object" || rows[1][6] != "0" {
+	if len(rows) != 2 || len(rows[0]) != 8 || rows[0][3] != "Subfolder-level4" || rows[1][4] != "Object" || rows[1][6] != "0" {
 		t.Fatalf("unexpected export: %+v", rows)
 	}
 

@@ -15,7 +15,7 @@ const (
 
 // InventoryPivotXLSX builds an Excel workbook containing the inventory source
 // data and a native pivot table that sums item quantities by model number.
-func InventoryPivotXLSX(entities []repo.EntityOut) ([]byte, error) {
+func InventoryPivotXLSX(entities []repo.EntityOut, family func(string) string) ([]byte, error) {
 	workbook := excelize.NewFile()
 	defer func() {
 		_ = workbook.Close()
@@ -29,7 +29,7 @@ func InventoryPivotXLSX(entities []repo.EntityOut) ([]byte, error) {
 		return nil, err
 	}
 
-	headers := []any{"Numéro de modèle", "Quantité"}
+	headers := []any{"Numéro de modèle", "Quantité", "HP.family"}
 	if err = workbook.SetSheetRow(inventorySheetName, "A1", &headers); err != nil {
 		return nil, err
 	}
@@ -51,6 +51,9 @@ func InventoryPivotXLSX(entities []repo.EntityOut) ([]byte, error) {
 		if err = workbook.SetCellValue(inventorySheetName, fmt.Sprintf("B%d", row), entity.Quantity); err != nil {
 			return nil, err
 		}
+		if err = workbook.SetCellValue(inventorySheetName, fmt.Sprintf("C%d", row), family(entity.ModelNumber)); err != nil {
+			return nil, err
+		}
 		row++
 	}
 
@@ -61,7 +64,7 @@ func InventoryPivotXLSX(entities []repo.EntityOut) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err = workbook.SetCellStyle(inventorySheetName, "A1", "B1", headerStyle); err != nil {
+	if err = workbook.SetCellStyle(inventorySheetName, "A1", "C1", headerStyle); err != nil {
 		return nil, err
 	}
 	if err = workbook.SetColWidth(inventorySheetName, "A", "A", 32); err != nil {
@@ -101,7 +104,7 @@ func InventoryPivotXLSX(entities []repo.EntityOut) ([]byte, error) {
 		lastDataRow := row - 1
 		pivotLastRow := lastDataRow + 10
 		if err = workbook.AddPivotTable(&excelize.PivotTableOptions{
-			DataRange:       fmt.Sprintf("%s!A1:B%d", inventorySheetName, lastDataRow),
+			DataRange:       fmt.Sprintf("%s!A1:C%d", inventorySheetName, lastDataRow),
 			PivotTableRange: fmt.Sprintf("%s!A3:C%d", pivotSheetName, pivotLastRow),
 			Name:            "QuantitesParModele",
 			Rows: []excelize.PivotTableField{

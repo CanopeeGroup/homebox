@@ -6107,6 +6107,7 @@ type EntityTemplateMutation struct {
 	updated_at                *time.Time
 	name                      *string
 	description               *string
+	family                    *string
 	notes                     *string
 	default_quantity          *float64
 	adddefault_quantity       *float64
@@ -6394,6 +6395,42 @@ func (m *EntityTemplateMutation) DescriptionCleared() bool {
 func (m *EntityTemplateMutation) ResetDescription() {
 	m.description = nil
 	delete(m.clearedFields, entitytemplate.FieldDescription)
+}
+
+// SetFamily sets the "family" field.
+func (m *EntityTemplateMutation) SetFamily(s string) {
+	m.family = &s
+}
+
+// Family returns the value of the "family" field in the mutation.
+func (m *EntityTemplateMutation) Family() (r string, exists bool) {
+	v := m.family
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldFamily returns the old "family" field's value of the EntityTemplate entity.
+// If the EntityTemplate object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EntityTemplateMutation) OldFamily(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldFamily is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldFamily requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldFamily: %w", err)
+	}
+	return oldValue.Family, nil
+}
+
+// ResetFamily resets all changes to the "family" field.
+func (m *EntityTemplateMutation) ResetFamily() {
+	m.family = nil
 }
 
 // SetNotes sets the "notes" field.
@@ -7157,7 +7194,7 @@ func (m *EntityTemplateMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *EntityTemplateMutation) Fields() []string {
-	fields := make([]string, 0, 17)
+	fields := make([]string, 0, 18)
 	if m.created_at != nil {
 		fields = append(fields, entitytemplate.FieldCreatedAt)
 	}
@@ -7169,6 +7206,9 @@ func (m *EntityTemplateMutation) Fields() []string {
 	}
 	if m.description != nil {
 		fields = append(fields, entitytemplate.FieldDescription)
+	}
+	if m.family != nil {
+		fields = append(fields, entitytemplate.FieldFamily)
 	}
 	if m.notes != nil {
 		fields = append(fields, entitytemplate.FieldNotes)
@@ -7225,6 +7265,8 @@ func (m *EntityTemplateMutation) Field(name string) (ent.Value, bool) {
 		return m.Name()
 	case entitytemplate.FieldDescription:
 		return m.Description()
+	case entitytemplate.FieldFamily:
+		return m.Family()
 	case entitytemplate.FieldNotes:
 		return m.Notes()
 	case entitytemplate.FieldDefaultQuantity:
@@ -7268,6 +7310,8 @@ func (m *EntityTemplateMutation) OldField(ctx context.Context, name string) (ent
 		return m.OldName(ctx)
 	case entitytemplate.FieldDescription:
 		return m.OldDescription(ctx)
+	case entitytemplate.FieldFamily:
+		return m.OldFamily(ctx)
 	case entitytemplate.FieldNotes:
 		return m.OldNotes(ctx)
 	case entitytemplate.FieldDefaultQuantity:
@@ -7330,6 +7374,13 @@ func (m *EntityTemplateMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetDescription(v)
+		return nil
+	case entitytemplate.FieldFamily:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetFamily(v)
 		return nil
 	case entitytemplate.FieldNotes:
 		v, ok := value.(string)
@@ -7548,6 +7599,9 @@ func (m *EntityTemplateMutation) ResetField(name string) error {
 		return nil
 	case entitytemplate.FieldDescription:
 		m.ResetDescription()
+		return nil
+	case entitytemplate.FieldFamily:
+		m.ResetFamily()
 		return nil
 	case entitytemplate.FieldNotes:
 		m.ResetNotes()

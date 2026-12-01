@@ -848,6 +848,7 @@ export interface EntityPath {
 }
 
 export interface EntitySummary {
+  modelNumber?: string;
   archived: boolean;
   /** @example "0" */
   assetId: string;
@@ -872,6 +873,7 @@ export interface EntitySummary {
 }
 
 export interface EntityTemplateCreate {
+  "HP.family"?: string;
   /** @maxLength 1000 */
   defaultDescription?: string | null;
   defaultInsured: boolean;
@@ -907,6 +909,7 @@ export interface EntityTemplateCreate {
 }
 
 export interface EntityTemplateOut {
+  "HP.family"?: string;
   createdAt: Date | string;
   defaultDescription: string;
   defaultInsured: boolean;
@@ -934,6 +937,7 @@ export interface EntityTemplateOut {
 }
 
 export interface EntityTemplateSummary {
+  "HP.family"?: string;
   createdAt: Date | string;
   /** Default model reference used by template search. */
   defaultModelNumber: string;

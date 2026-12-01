@@ -61,16 +61,38 @@
     items.forEach(item => window.open(`/item/${item}`, "_blank"));
   };
 
-  const downloadCsv = (items: Row<ItemSummary>[], columns: Column<ItemSummary>[]) => {
+  async function loadFamilies() {
+    try {
+      const { data, error } = await api.templates.getAll();
+      if (error) throw new Error("Catalogue indisponible");
+      const families = new Map<string, string>();
+      for (const model of data) {
+        const reference = model.defaultModelNumber?.trim().toLowerCase();
+        if (!reference) continue;
+        const family = model["HP.family"] ?? "";
+        const previous = families.get(reference);
+        families.set(reference, previous === undefined || previous === family ? family : "");
+      }
+      return (item: EntitySummary) => families.get(item.modelNumber?.trim().toLowerCase() ?? "") ?? "";
+    } catch {
+      toast.error("Impossible de charger les familles pour l’export.");
+      return undefined;
+    }
+  }
+
+  const downloadCsv = async (items: Row<EntitySummary>[], columns: Column<EntitySummary>[]) => {
+    const family = await loadFamilies();
+    if (!family) return;
     // get enabled columns
     const enabledColumns = columns.filter(c => c.id !== undefined && c.getIsVisible() && c.getCanHide()).map(c => c.id);
 
     // create CSV header (escaped)
-    const header = enabledColumns.map(formatValueAsCsvField).join(",");
+    const header = [...enabledColumns, "HP.family"].map(formatValueAsCsvField).join(",");
 
     // map each item to a row matching enabled columns order, escaping each field
     const rows = items.map(item =>
-      enabledColumns.map(col => formatValueAsCsvField(item.original[col as keyof ItemSummary])).join(",")
+      [...enabledColumns.map(col => item.original[col as keyof EntitySummary]), family(item.original)]
+        .map(formatValueAsCsvField).join(",")
     );
 
     const csv = [header, ...rows].join("\n");
@@ -84,7 +106,9 @@
     URL.revokeObjectURL(url);
   };
 
-  const downloadJson = (items: Row<EntitySummary>[], columns: Column<EntitySummary>[]) => {
+  const downloadJson = async (items: Row<EntitySummary>[], columns: Column<EntitySummary>[]) => {
+    const family = await loadFamilies();
+    if (!family) return;
     // get enabled columns
     const enabledColumns = columns.filter(c => c.id !== undefined && c.getIsVisible() && c.getCanHide()).map(c => c.id);
 
@@ -94,11 +118,12 @@
       enabledColumns.forEach(col => {
         obj[col] = item.original[col as keyof EntitySummary] ?? null;
       });
+      obj["HP.family"] = family(item.original);
       return obj;
     });
 
     const exportObj = {
-      headers: enabledColumns,
+      headers: [...enabledColumns, "HP.family"],
       data,
     };
 

@@ -151,6 +151,7 @@ type (
 	}
 
 	EntitySummary struct {
+		ModelNumber string `json:"modelNumber"`
 		ImportRef   string    `json:"-"`
 		ID          uuid.UUID `json:"id"`
 		AssetID     AssetID   `json:"assetId,string"`
@@ -259,6 +260,7 @@ func mapEntitySummary(e *ent.Entity) EntitySummary {
 	}
 
 	return EntitySummary{
+		ModelNumber: e.ModelNumber,
 		ID:            e.ID,
 		AssetID:       AssetID(e.AssetID),
 		Name:          e.Name,

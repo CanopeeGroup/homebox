@@ -72,6 +72,20 @@ func (_c *EntityTemplateCreate) SetNillableDescription(v *string) *EntityTemplat
 	return _c
 }
 
+// SetFamily sets the "family" field.
+func (_c *EntityTemplateCreate) SetFamily(v string) *EntityTemplateCreate {
+	_c.mutation.SetFamily(v)
+	return _c
+}
+
+// SetNillableFamily sets the "family" field if the given value is not nil.
+func (_c *EntityTemplateCreate) SetNillableFamily(v *string) *EntityTemplateCreate {
+	if v != nil {
+		_c.SetFamily(*v)
+	}
+	return _c
+}
+
 // SetNotes sets the "notes" field.
 func (_c *EntityTemplateCreate) SetNotes(v string) *EntityTemplateCreate {
 	_c.mutation.SetNotes(v)
@@ -348,6 +362,10 @@ func (_c *EntityTemplateCreate) defaults() {
 		v := entitytemplate.DefaultUpdatedAt()
 		_c.mutation.SetUpdatedAt(v)
 	}
+	if _, ok := _c.mutation.Family(); !ok {
+		v := entitytemplate.DefaultFamily
+		_c.mutation.SetFamily(v)
+	}
 	if _, ok := _c.mutation.DefaultQuantity(); !ok {
 		v := entitytemplate.DefaultDefaultQuantity
 		_c.mutation.SetDefaultQuantity(v)
@@ -397,6 +415,14 @@ func (_c *EntityTemplateCreate) check() error {
 	if v, ok := _c.mutation.Description(); ok {
 		if err := entitytemplate.DescriptionValidator(v); err != nil {
 			return &ValidationError{Name: "description", err: fmt.Errorf(`ent: validator failed for field "EntityTemplate.description": %w`, err)}
+		}
+	}
+	if _, ok := _c.mutation.Family(); !ok {
+		return &ValidationError{Name: "family", err: errors.New(`ent: missing required field "EntityTemplate.family"`)}
+	}
+	if v, ok := _c.mutation.Family(); ok {
+		if err := entitytemplate.FamilyValidator(v); err != nil {
+			return &ValidationError{Name: "family", err: fmt.Errorf(`ent: validator failed for field "EntityTemplate.family": %w`, err)}
 		}
 	}
 	if v, ok := _c.mutation.Notes(); ok {
@@ -500,6 +526,10 @@ func (_c *EntityTemplateCreate) createSpec() (*EntityTemplate, *sqlgraph.CreateS
 	if value, ok := _c.mutation.Description(); ok {
 		_spec.SetField(entitytemplate.FieldDescription, field.TypeString, value)
 		_node.Description = value
+	}
+	if value, ok := _c.mutation.Family(); ok {
+		_spec.SetField(entitytemplate.FieldFamily, field.TypeString, value)
+		_node.Family = value
 	}
 	if value, ok := _c.mutation.Notes(); ok {
 		_spec.SetField(entitytemplate.FieldNotes, field.TypeString, value)

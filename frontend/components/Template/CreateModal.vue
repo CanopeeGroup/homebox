@@ -17,6 +17,8 @@
         :max-length="255"
       />
 
+      <FormTextField v-model="form.family" label="Famille" :max-length="255" />
+
       <div class="mt-4 flex justify-end">
         <Button type="submit" :loading="loading">{{ $t("global.create") }}</Button>
       </div>
@@ -43,10 +45,11 @@
     name: "",
     defaultName: "",
     defaultModelNumber: "",
+    family: "",
   });
 
   function reset() {
-    Object.assign(form, { name: "", defaultName: "", defaultModelNumber: "" });
+    Object.assign(form, { name: "", defaultName: "", defaultModelNumber: "", family: "" });
     loading.value = false;
   }
 
@@ -60,6 +63,7 @@
 
     // Prepare the data with proper format for API
     const createData: EntityTemplateCreate = {
+      "HP.family": form.family,
       name: form.name,
       description: "",
       notes: "",

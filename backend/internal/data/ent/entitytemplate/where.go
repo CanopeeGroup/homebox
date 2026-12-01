@@ -76,6 +76,11 @@ func Description(v string) predicate.EntityTemplate {
 	return predicate.EntityTemplate(sql.FieldEQ(FieldDescription, v))
 }
 
+// Family applies equality check predicate on the "family" field. It's identical to FamilyEQ.
+func Family(v string) predicate.EntityTemplate {
+	return predicate.EntityTemplate(sql.FieldEQ(FieldFamily, v))
+}
+
 // Notes applies equality check predicate on the "notes" field. It's identical to NotesEQ.
 func Notes(v string) predicate.EntityTemplate {
 	return predicate.EntityTemplate(sql.FieldEQ(FieldNotes, v))
@@ -354,6 +359,71 @@ func DescriptionEqualFold(v string) predicate.EntityTemplate {
 // DescriptionContainsFold applies the ContainsFold predicate on the "description" field.
 func DescriptionContainsFold(v string) predicate.EntityTemplate {
 	return predicate.EntityTemplate(sql.FieldContainsFold(FieldDescription, v))
+}
+
+// FamilyEQ applies the EQ predicate on the "family" field.
+func FamilyEQ(v string) predicate.EntityTemplate {
+	return predicate.EntityTemplate(sql.FieldEQ(FieldFamily, v))
+}
+
+// FamilyNEQ applies the NEQ predicate on the "family" field.
+func FamilyNEQ(v string) predicate.EntityTemplate {
+	return predicate.EntityTemplate(sql.FieldNEQ(FieldFamily, v))
+}
+
+// FamilyIn applies the In predicate on the "family" field.
+func FamilyIn(vs ...string) predicate.EntityTemplate {
+	return predicate.EntityTemplate(sql.FieldIn(FieldFamily, vs...))
+}
+
+// FamilyNotIn applies the NotIn predicate on the "family" field.
+func FamilyNotIn(vs ...string) predicate.EntityTemplate {
+	return predicate.EntityTemplate(sql.FieldNotIn(FieldFamily, vs...))
+}
+
+// FamilyGT applies the GT predicate on the "family" field.
+func FamilyGT(v string) predicate.EntityTemplate {
+	return predicate.EntityTemplate(sql.FieldGT(FieldFamily, v))
+}
+
+// FamilyGTE applies the GTE predicate on the "family" field.
+func FamilyGTE(v string) predicate.EntityTemplate {
+	return predicate.EntityTemplate(sql.FieldGTE(FieldFamily, v))
+}
+
+// FamilyLT applies the LT predicate on the "family" field.
+func FamilyLT(v string) predicate.EntityTemplate {
+	return predicate.EntityTemplate(sql.FieldLT(FieldFamily, v))
+}
+
+// FamilyLTE applies the LTE predicate on the "family" field.
+func FamilyLTE(v string) predicate.EntityTemplate {
+	return predicate.EntityTemplate(sql.FieldLTE(FieldFamily, v))
+}
+
+// FamilyContains applies the Contains predicate on the "family" field.
+func FamilyContains(v string) predicate.EntityTemplate {
+	return predicate.EntityTemplate(sql.FieldContains(FieldFamily, v))
+}
+
+// FamilyHasPrefix applies the HasPrefix predicate on the "family" field.
+func FamilyHasPrefix(v string) predicate.EntityTemplate {
+	return predicate.EntityTemplate(sql.FieldHasPrefix(FieldFamily, v))
+}
+
+// FamilyHasSuffix applies the HasSuffix predicate on the "family" field.
+func FamilyHasSuffix(v string) predicate.EntityTemplate {
+	return predicate.EntityTemplate(sql.FieldHasSuffix(FieldFamily, v))
+}
+
+// FamilyEqualFold applies the EqualFold predicate on the "family" field.
+func FamilyEqualFold(v string) predicate.EntityTemplate {
+	return predicate.EntityTemplate(sql.FieldEqualFold(FieldFamily, v))
+}
+
+// FamilyContainsFold applies the ContainsFold predicate on the "family" field.
+func FamilyContainsFold(v string) predicate.EntityTemplate {
+	return predicate.EntityTemplate(sql.FieldContainsFold(FieldFamily, v))
 }
 
 // NotesEQ applies the EQ predicate on the "notes" field.

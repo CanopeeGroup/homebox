@@ -36,7 +36,7 @@ func (s *IOSheet) indexHeaders() {
 			s.custom = append(s.custom, i)
 		}
 
-		if strings.HasPrefix(h, "HB.") || strings.HasPrefix(h, "Subfolder-level") {
+		if (strings.HasPrefix(h, "HB.") || h == "HP.family") || strings.HasPrefix(h, "Subfolder-level") {
 			s.index[h] = i
 		}
 	}
@@ -492,11 +492,11 @@ func (s *IOSheet) CSV() ([][]string, error) {
 	return memcsv, nil
 }
 
-// CompactCSV is the seven-column collection exchange format. It supports four
+// CompactCSV is the collection exchange format. It supports four
 // location levels. Location rows have no object fields, so importing them cannot
 // accidentally create objects.
 func (s *IOSheet) CompactCSV() ([][]string, error) {
-	rows := [][]string{{"Subfolder-level1", "Subfolder-level2", "Subfolder-level3", "Subfolder-level4", "HB.name", "HB.model_number", "HB.quantity"}}
+	rows := [][]string{{"Subfolder-level1", "Subfolder-level2", "Subfolder-level3", "Subfolder-level4", "HB.name", "HB.model_number", "HB.quantity", "HP.family"}}
 	key := func(path LocationString) string {
 		names := make([]string, len(path))
 		for i, name := range path {
@@ -529,12 +529,13 @@ func (s *IOSheet) CompactCSV() ([][]string, error) {
 			}
 			emittedLocations[pathKey] = true
 		}
-		values := make([]string, 7)
+		values := make([]string, 8)
 		copy(values, row.FolderPath)
 		if !row.IsLocation {
 			values[4] = row.Name
 			values[5] = row.ModelNumber
 			values[6] = strconv.FormatFloat(row.Quantity, 'f', -1, 64)
+			values[7] = row.Family
 		}
 		rows = append(rows, values)
 	}

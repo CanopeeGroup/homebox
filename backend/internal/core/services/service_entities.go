@@ -654,6 +654,13 @@ func (svc *EntityService) ExportCSV(ctx context.Context, gid uuid.UUID, hbURL st
 
 	_, csvSpan := entityServiceTracer().Start(ctx, "service.EntityService.ExportCSV.encode")
 	defer csvSpan.End()
+	family, err := svc.exportModelFamilies(ctx, gid)
+	if err != nil {
+		return nil, err
+	}
+	for i := range sheet.Rows {
+		sheet.Rows[i].Family = family(sheet.Rows[i].ModelNumber)
+	}
 	rows, err := sheet.CompactCSV()
 	if err != nil {
 		recordServiceSpanError(csvSpan, err)
@@ -683,7 +690,11 @@ func (svc *EntityService) ExportBillOfMaterialsCSV(ctx context.Context, gid uuid
 
 	_, encodeSpan := entityServiceTracer().Start(ctx, "service.EntityService.ExportBillOfMaterialsCSV.encode")
 	defer encodeSpan.End()
-	out, err := reporting.BillOfMaterialsCSV(items)
+	family, err := svc.exportModelFamilies(ctx, gid)
+	if err != nil {
+		return nil, err
+	}
+	out, err := reporting.BillOfMaterialsCSV(items, family)
 	if err != nil {
 		recordServiceSpanError(encodeSpan, err)
 		recordServiceSpanError(span, err)
@@ -712,7 +723,11 @@ func (svc *EntityService) ExportInventoryPivotXLSX(ctx context.Context, gid uuid
 
 	_, encodeSpan := entityServiceTracer().Start(ctx, "service.EntityService.ExportInventoryPivotXLSX.encode")
 	defer encodeSpan.End()
-	out, err := reporting.InventoryPivotXLSX(items)
+	family, err := svc.exportModelFamilies(ctx, gid)
+	if err != nil {
+		return nil, err
+	}
+	out, err := reporting.InventoryPivotXLSX(items, family)
 	if err != nil {
 		recordServiceSpanError(encodeSpan, err)
 		recordServiceSpanError(span, err)

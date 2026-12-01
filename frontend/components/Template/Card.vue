@@ -62,6 +62,7 @@
       defaultQuantity: fullTemplate.defaultQuantity,
       defaultInsured: fullTemplate.defaultInsured,
       defaultManufacturer: fullTemplate.defaultManufacturer,
+      "HP.family": fullTemplate["HP.family"],
       defaultModelNumber: fullTemplate.defaultModelNumber,
       defaultLifetimeWarranty: fullTemplate.defaultLifetimeWarranty,
       defaultWarrantyDetails: fullTemplate.defaultWarrantyDetails,
@@ -102,6 +103,7 @@
       <CardTitle :class="compact ? 'truncate text-base font-semibold leading-5' : 'truncate'">
         {{ template.name }}
       </CardTitle>
+      <p v-if="template['HP.family']" class="truncate text-xs text-muted-foreground">{{ template["HP.family"] }}</p>
       <CardDescription v-if="template.description" :class="compact ? 'truncate text-xs leading-4' : 'line-clamp-2'">
         {{ template.description }}
       </CardDescription>

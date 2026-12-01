@@ -1,6 +1,7 @@
 package repo
 
 import (
+	"strings"
 	"context"
 	"time"
 
@@ -42,6 +43,7 @@ type (
 	}
 
 	EntityTemplateCreate struct {
+		Family string `json:"HP.family" validate:"max=255"`
 		DefaultQuantity        *float64     `json:"defaultQuantity,omitempty" extensions:"x-nullable"`
 		DefaultName            *string      `json:"defaultName,omitempty" validate:"omitempty,max=255" extensions:"x-nullable"`
 		DefaultDescription     *string      `json:"defaultDescription,omitempty" validate:"omitempty,max=1000" extensions:"x-nullable"`
@@ -83,6 +85,7 @@ type (
 	}
 
 	EntityTemplateSummary struct {
+		Family string `json:"HP.family"`
 		ID                 uuid.UUID `json:"id"`
 		Name               string    `json:"name"`
 		Description        string    `json:"description"`
@@ -92,6 +95,7 @@ type (
 	}
 
 	EntityTemplateOut struct {
+		Family string `json:"HP.family"`
 		CreatedAt time.Time `json:"createdAt"`
 		UpdatedAt time.Time `json:"updatedAt"`
 		DefaultLocation        *TemplateLocationSummary `json:"defaultLocation"`
@@ -124,7 +128,7 @@ func mapTemplateFieldSlice(fields []*ent.TemplateField) []TemplateField {
 }
 
 func mapEntityTemplateSummary(template *ent.EntityTemplate) EntityTemplateSummary {
-	return EntityTemplateSummary{ID: template.ID, Name: template.Name, Description: template.Description, DefaultModelNumber: template.DefaultModelNumber, CreatedAt: template.CreatedAt, UpdatedAt: template.UpdatedAt}
+	return EntityTemplateSummary{ID: template.ID, Family: template.Family, Name: template.Name, Description: template.Description, DefaultModelNumber: template.DefaultModelNumber, CreatedAt: template.CreatedAt, UpdatedAt: template.UpdatedAt}
 }
 
 func (r *EntityTemplatesRepository) mapTemplateOut(ctx context.Context, template *ent.EntityTemplate) EntityTemplateOut {
@@ -137,7 +141,7 @@ func (r *EntityTemplatesRepository) mapTemplateOut(ctx context.Context, template
 		tagEntities, err := r.db.Tag.Query().Where(tag.IDIn(template.DefaultTagIds...)).All(ctx)
 		if err == nil { tags = lo.Map(tagEntities, func(l *ent.Tag, _ int) TemplateTagSummary { return TemplateTagSummary{ID: l.ID, Name: l.Name} }) }
 	}
-	return EntityTemplateOut{ID: template.ID, Name: template.Name, Description: template.Description, Notes: template.Notes, CreatedAt: template.CreatedAt, UpdatedAt: template.UpdatedAt, DefaultQuantity: template.DefaultQuantity, DefaultInsured: template.DefaultInsured, DefaultName: template.DefaultName, DefaultDescription: template.DefaultDescription, DefaultManufacturer: template.DefaultManufacturer, DefaultModelNumber: template.DefaultModelNumber, DefaultLifetimeWarranty: template.DefaultLifetimeWarranty, DefaultWarrantyDetails: template.DefaultWarrantyDetails, DefaultLocation: location, DefaultTags: tags, IncludeWarrantyFields: template.IncludeWarrantyFields, IncludePurchaseFields: template.IncludePurchaseFields, IncludeSoldFields: template.IncludeSoldFields, Fields: fields}
+	return EntityTemplateOut{ID: template.ID, Family: template.Family, Name: template.Name, Description: template.Description, Notes: template.Notes, CreatedAt: template.CreatedAt, UpdatedAt: template.UpdatedAt, DefaultQuantity: template.DefaultQuantity, DefaultInsured: template.DefaultInsured, DefaultName: template.DefaultName, DefaultDescription: template.DefaultDescription, DefaultManufacturer: template.DefaultManufacturer, DefaultModelNumber: template.DefaultModelNumber, DefaultLifetimeWarranty: template.DefaultLifetimeWarranty, DefaultWarrantyDetails: template.DefaultWarrantyDetails, DefaultLocation: location, DefaultTags: tags, IncludeWarrantyFields: template.IncludeWarrantyFields, IncludePurchaseFields: template.IncludePurchaseFields, IncludeSoldFields: template.IncludeSoldFields, Fields: fields}
 }
 
 func (r *EntityTemplatesRepository) publishMutationEvent(gid uuid.UUID) {
@@ -164,7 +168,7 @@ func (r *EntityTemplatesRepository) GetOne(ctx context.Context, gid uuid.UUID, i
 
 func (r *EntityTemplatesRepository) Create(ctx context.Context, gid uuid.UUID, data EntityTemplateCreate) (EntityTemplateOut, error) {
 	if err := assertEntityInGroup(ctx, r.db.Entity, gid, data.DefaultLocationID); err != nil { return EntityTemplateOut{}, err }
-	q := r.db.EntityTemplate.Create().SetName(data.Name).SetDescription(data.Description).SetNotes(data.Notes).SetNillableDefaultQuantity(data.DefaultQuantity).SetDefaultInsured(data.DefaultInsured).SetNillableDefaultName(data.DefaultName).SetNillableDefaultDescription(data.DefaultDescription).SetNillableDefaultManufacturer(data.DefaultManufacturer).SetNillableDefaultModelNumber(data.DefaultModelNumber).SetDefaultLifetimeWarranty(data.DefaultLifetimeWarranty).SetNillableDefaultWarrantyDetails(data.DefaultWarrantyDetails).SetIncludeWarrantyFields(data.IncludeWarrantyFields).SetIncludePurchaseFields(data.IncludePurchaseFields).SetIncludeSoldFields(data.IncludeSoldFields).SetGroupID(gid)
+	q := r.db.EntityTemplate.Create().SetFamily(strings.TrimSpace(data.Family)).SetName(data.Name).SetDescription(data.Description).SetNotes(data.Notes).SetNillableDefaultQuantity(data.DefaultQuantity).SetDefaultInsured(data.DefaultInsured).SetNillableDefaultName(data.DefaultName).SetNillableDefaultDescription(data.DefaultDescription).SetNillableDefaultManufacturer(data.DefaultManufacturer).SetNillableDefaultModelNumber(data.DefaultModelNumber).SetDefaultLifetimeWarranty(data.DefaultLifetimeWarranty).SetNillableDefaultWarrantyDetails(data.DefaultWarrantyDetails).SetIncludeWarrantyFields(data.IncludeWarrantyFields).SetIncludePurchaseFields(data.IncludePurchaseFields).SetIncludeSoldFields(data.IncludeSoldFields).SetGroupID(gid)
 	if data.DefaultLocationID != uuid.Nil { q.SetLocationID(data.DefaultLocationID) }
 	if data.DefaultTagIDs != nil && len(*data.DefaultTagIDs) > 0 { q.SetDefaultTagIds(*data.DefaultTagIDs) }
 	template, err := q.Save(ctx)
