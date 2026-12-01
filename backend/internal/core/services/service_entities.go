@@ -671,10 +671,13 @@ func (svc *EntityService) ExportCSV(ctx context.Context, gid uuid.UUID, hbURL st
 	}
 	for i := range sheet.Rows {
 		sheet.Rows[i].Family = family(items[i])
+		if isClosedProduct(items[i]) {
+			sheet.Rows[i].ClosedProduct = true
+		}
 	}
 	if len(families) > 0 {
 		sheet.Rows = lo.Filter(sheet.Rows, func(row reporting.ExportCSVRow, _ int) bool {
-			return !row.IsLocation && lo.Contains(families, row.Family)
+			return !row.IsLocation && (lo.Contains(families, row.Family) || (row.ClosedProduct && lo.Contains(families, closedProductLabel)))
 		})
 	}
 	rows, err := sheet.CompactCSV()
@@ -720,6 +723,13 @@ func (svc *EntityService) ExportBillOfMaterialsCSV(ctx context.Context, gid uuid
 	return out, nil
 }
 
+func isClosedProduct(item repo.EntityOut) bool {
+	return lo.ContainsBy(item.Fields, func(field repo.EntityFieldData) bool {
+		return (field.Name == closedProductLabel && field.TextValue == closedProductValue) ||
+			(field.Name == inventoryFamilyField && strings.TrimSpace(field.TextValue) == closedProductLabel)
+	})
+}
+
 func (svc *EntityService) ExportInventoryPivotXLSX(ctx context.Context, gid uuid.UUID, families ...string) ([]byte, error) {
 	ctx, span := entityServiceTracer().Start(ctx, "service.EntityService.ExportInventoryPivotXLSX",
 		trace.WithAttributes(attribute.String("group.id", gid.String())))
@@ -745,7 +755,7 @@ func (svc *EntityService) ExportInventoryPivotXLSX(ctx context.Context, gid uuid
 	}
 	if len(families) > 0 {
 		items = lo.Filter(items, func(item repo.EntityOut, _ int) bool {
-			return lo.Contains(families, family(item))
+			return lo.Contains(families, family(item)) || (lo.Contains(families, closedProductLabel) && isClosedProduct(item))
 		})
 	}
 	out, err := reporting.InventoryPivotXLSX(items, family)

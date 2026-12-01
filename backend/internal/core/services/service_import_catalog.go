@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/samber/lo"
 	"github.com/sysadminsmedia/homebox/backend/internal/core/services/reporting"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/repo"
 )
@@ -32,7 +33,8 @@ type CSVProductCorrection struct {
 	Closed      bool   `json:"closed"`
 }
 
-const closedProductFamily = "Produit Fermé"
+const closedProductLabel = "Produit Fermé"
+const closedProductValue = "Oui"
 
 func matchCSVModels(rows []reporting.ExportCSVRow, models []repo.EntityTemplateSummary, corrections map[int]uuid.UUID, productCorrections map[int]CSVProductCorrection) error {
 	byID := make(map[uuid.UUID]repo.EntityTemplateSummary)
@@ -60,8 +62,15 @@ func matchCSVModels(rows []reporting.ExportCSVRow, models []repo.EntityTemplateS
 			issues = append(issues, CSVModelIssue{Row: i + 2, Name: row.Name, Reference: manualReference, Location: strings.Join(row.Location, " / "), Reason: "invalid_reference"})
 			continue
 		}
-		if product.Closed {
-			row.Family = closedProductFamily
+		// Older CSV exports stored the closed-product marker in the family column.
+		legacyClosed := strings.TrimSpace(row.Family) == closedProductLabel
+		if legacyClosed {
+			row.Family = ""
+		}
+		if product.Closed || legacyClosed {
+			row.Fields = append(lo.Filter(row.Fields, func(field reporting.ExportItemFields, _ int) bool {
+				return field.Name != closedProductLabel
+			}), reporting.ExportItemFields{Name: closedProductLabel, Value: closedProductValue})
 		}
 		if manualReference != "" {
 			matches := byReference[strings.ToLower(manualReference)]
@@ -128,7 +137,7 @@ func (svc *EntityService) exportModelFamilies(ctx context.Context, gid uuid.UUID
 	}
 	return func(item repo.EntityOut) string {
 		for _, field := range item.Fields {
-			if field.Name == inventoryFamilyField && strings.TrimSpace(field.TextValue) != "" {
+			if field.Name == inventoryFamilyField && strings.TrimSpace(field.TextValue) != "" && strings.TrimSpace(field.TextValue) != closedProductLabel {
 				return strings.TrimSpace(field.TextValue)
 			}
 		}

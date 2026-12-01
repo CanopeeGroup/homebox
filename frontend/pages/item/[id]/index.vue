@@ -209,25 +209,31 @@
         name: "items.model_number",
         text: item.value?.modelNumber,
       },
-      ...item.value.fields.map(field => {
-        /**
-         * Support Special URL Syntax
-         */
-        const url = maybeUrl(field.textValue);
-        if (url.isUrl) {
-          return {
-            type: "link",
-            name: field.name,
-            text: url.text,
-            href: url.url,
-          } as AnyDetail;
-        }
+      ...(item.value.fields.some(field => field.name === "HB.family" && field.textValue === "Produit Fermé") &&
+      !item.value.fields.some(field => field.name === "Produit Fermé")
+        ? [{ name: "Produit Fermé", text: "Oui" }]
+        : []),
+      ...item.value.fields
+        .filter(field => !(field.name === "HB.family" && field.textValue === "Produit Fermé"))
+        .map(field => {
+          /**
+           * Support Special URL Syntax
+           */
+          const url = maybeUrl(field.textValue);
+          if (url.isUrl) {
+            return {
+              type: "link",
+              name: field.name === "HB.family" ? "Famille" : field.name,
+              text: url.text,
+              href: url.url,
+            } as AnyDetail;
+          }
 
-        return {
-          name: field.name,
-          text: field.textValue,
-        };
-      }),
+          return {
+            name: field.name === "HB.family" ? "Famille" : field.name,
+            text: field.textValue,
+          };
+        }),
     ];
 
     if (!preferences.value.showEmpty) {

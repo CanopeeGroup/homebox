@@ -499,6 +499,10 @@ func (s *IOSheet) CSV() ([][]string, error) {
 // accidentally create objects.
 func (s *IOSheet) CompactCSV() ([][]string, error) {
 	rows := [][]string{{"Subfolder-level1", "Subfolder-level2", "Subfolder-level3", "Subfolder-level4", "HB.name", "HB.model_number", "HB.quantity", "HB.family"}}
+	includeClosed := lo.ContainsBy(s.Rows, func(row ExportCSVRow) bool { return row.ClosedProduct })
+	if includeClosed {
+		rows[0] = append(rows[0], "HB.field.Produit Fermé")
+	}
 	key := func(path LocationString) string {
 		names := make([]string, len(path))
 		for i, name := range path {
@@ -531,13 +535,16 @@ func (s *IOSheet) CompactCSV() ([][]string, error) {
 			}
 			emittedLocations[pathKey] = true
 		}
-		values := make([]string, 8)
+		values := make([]string, len(rows[0]))
 		copy(values, row.FolderPath)
 		if !row.IsLocation {
 			values[4] = row.Name
 			values[5] = row.ModelNumber
 			values[6] = strconv.FormatFloat(row.Quantity, 'f', -1, 64)
 			values[7] = row.Family
+			if row.ClosedProduct {
+				values[8] = "Oui"
+			}
 		}
 		rows = append(rows, values)
 	}

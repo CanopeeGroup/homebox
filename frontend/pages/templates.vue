@@ -75,6 +75,24 @@
   const exporting = ref(false);
   const selectedTemplateIds = ref<string[]>([]);
   const route = useRoute();
+  const closedView = computed(() => route.query.closed === "1");
+  const closedPage = ref(1);
+  const { data: closedProducts, error: closedProductsError, status: closedProductsStatus } = useAsyncData(
+    "closed-products",
+    async () => {
+      if (!closedView.value) return { items: [], total: 0 };
+      const { data, error } = await api.items.getAll({
+        page: closedPage.value,
+        pageSize: 100,
+        includeArchived: true,
+        fields: ["Produit Fermé=Oui", "HB.family=Produit Fermé"],
+      });
+      if (error) throw new Error("Impossible de charger les produits fermés.");
+      return { items: data.items, total: data.total };
+    },
+    { watch: [closedView, closedPage] }
+  );
+
   const activeFamily = computed(() => typeof route.query.family === "string" ? route.query.family : null);
   const familyLabel = (family: string) => family || "Sans famille";
   const families = computed(() => {
@@ -85,7 +103,6 @@
       if (members) members.push(template);
       else groups.set(family, [template]);
     }
-    if (!groups.has("Produit Fermé")) groups.set("Produit Fermé", []);
     return groups;
   });
   const familyCards = computed(() => [...families.value.entries()].sort(([a], [b]) =>
@@ -314,10 +331,10 @@
   <BaseContainer>
     <div class="mb-4 flex flex-wrap justify-between gap-2">
       <div>
-        <NuxtLink v-if="activeFamily !== null" to="/templates" class="mb-2 inline-flex items-center gap-1 text-sm text-primary hover:underline">
+        <NuxtLink v-if="closedView || activeFamily !== null" to="/templates" class="mb-2 inline-flex items-center gap-1 text-sm text-primary hover:underline">
           <MdiChevronLeft /> Toutes les familles
         </NuxtLink>
-        <BaseSectionHeader>{{ activeFamily === null ? $t("pages.templates.title") : familyLabel(activeFamily) }}</BaseSectionHeader>
+        <BaseSectionHeader>{{ closedView ? "Produit Fermé" : activeFamily === null ? $t("pages.templates.title") : familyLabel(activeFamily) }}</BaseSectionHeader>
       </div>
       <div class="flex flex-wrap justify-end gap-2">
         <input
@@ -371,7 +388,7 @@
       />
     </div>
 
-    <div v-if="activeFamily === null && familyCards.length">
+    <div v-if="!closedView && activeFamily === null">
       <div v-if="auth.user?.isSuperuser && selectedFamilyModels.length" class="mb-3 flex flex-wrap items-center gap-3">
         <span class="text-sm text-muted-foreground">{{ selectedFamilyModels.length }} modèle(s) sélectionné(s)</span>
         <Button size="sm" variant="destructive" :disabled="deletingTemplates" @click="deleteSelectedTemplates(true)">
@@ -380,6 +397,12 @@
         </Button>
       </div>
       <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <NuxtLink
+          :to="{ path: '/templates', query: { closed: '1' } }"
+          class="rounded-lg border bg-card p-4 font-medium text-card-foreground shadow-sm hover:border-primary"
+        >
+          Produit Fermé
+        </NuxtLink>
         <div
           v-for="[family, members] in familyCards"
           :key="family"
@@ -403,6 +426,32 @@
         </div>
       </div>
     </div>
+
+    <section v-if="closedView" aria-label="Produits fermés">
+      <p v-if="closedProductsStatus === 'pending'" role="status">Chargement…</p>
+      <p v-else-if="closedProductsError" role="alert">Impossible de charger les produits fermés.</p>
+      <p v-else-if="!closedProducts?.items.length" class="text-muted-foreground">Aucun produit fermé dans cette collection.</p>
+      <div v-else class="grid gap-2">
+        <NuxtLink
+          v-for="product in closedProducts.items"
+          :key="product.id"
+          :to="`/item/${product.id}`"
+          class="flex items-baseline gap-2 rounded-md border p-3 hover:border-primary"
+        >
+          <span class="font-medium">{{ product.name }}</span>
+          <span class="text-xs text-muted-foreground">{{ product.modelNumber }}</span>
+        </NuxtLink>
+        <div v-if="closedProducts.total > 100" class="flex items-center justify-center gap-3">
+          <Button size="sm" variant="outline" aria-label="Page précédente" :disabled="closedPage <= 1" @click="closedPage--">
+            <MdiChevronLeft />
+          </Button>
+          <span>{{ closedPage }} / {{ Math.ceil(closedProducts.total / 100) }}</span>
+          <Button size="sm" variant="outline" aria-label="Page suivante" :disabled="closedPage * 100 >= closedProducts.total" @click="closedPage++">
+            <MdiChevronRight />
+          </Button>
+        </div>
+      </div>
+    </section>
 
     <div v-if="activeFamily !== null && auth.user?.isSuperuser && familyTemplates.length" class="mb-3 flex flex-wrap items-center gap-3 rounded-md border px-3 py-2">
       <Checkbox
@@ -481,7 +530,7 @@
       </Button>
     </div>
 
-    <div v-if="!templatesLoading && (activeFamily === null ? !familyCards.length : !familyTemplates.length)" class="flex flex-col items-center justify-center py-12 text-center">
+    <div v-if="!closedView && !templatesLoading && (activeFamily === null ? !familyCards.length : !familyTemplates.length)" class="flex flex-col items-center justify-center py-12 text-center">
       <p class="mb-4 text-muted-foreground">
         {{ $t("pages.templates.no_templates") }}
       </p>
