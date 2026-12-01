@@ -24,7 +24,7 @@ type BillOfMaterialsEntry struct {
 
 // BillOfMaterialsCSV returns a byte slice of the Bill of Materials for a given GID in CSV format
 // See BillOfMaterialsEntry for the format of the output
-func BillOfMaterialsCSV(entities []repo.EntityOut, family func(string) string) ([]byte, error) {
+func BillOfMaterialsCSV(entities []repo.EntityOut, family func(repo.EntityOut) string) ([]byte, error) {
 	return gocsv.MarshalBytes(new(lo.Map(entities, func(entity repo.EntityOut, _ int) BillOfMaterialsEntry {
 		return BillOfMaterialsEntry{
 			PurchaseDate: entity.PurchaseDate,
@@ -33,7 +33,7 @@ func BillOfMaterialsCSV(entities []repo.EntityOut, family func(string) string) (
 			Manufacturer: entity.Manufacturer,
 			SerialNumber: entity.SerialNumber,
 			ModelNumber:  entity.ModelNumber,
-			Family:       family(entity.ModelNumber),
+			Family:       family(entity),
 			Quantity:     entity.Quantity,
 			Price:        entity.PurchasePrice,
 			TotalPrice:   entity.PurchasePrice * entity.Quantity,

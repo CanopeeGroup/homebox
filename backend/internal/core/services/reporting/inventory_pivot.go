@@ -15,7 +15,7 @@ const (
 
 // InventoryPivotXLSX builds an Excel workbook containing the inventory source
 // data and a native pivot table that sums item quantities by model number.
-func InventoryPivotXLSX(entities []repo.EntityOut, family func(string) string) ([]byte, error) {
+func InventoryPivotXLSX(entities []repo.EntityOut, family func(repo.EntityOut) string) ([]byte, error) {
 	workbook := excelize.NewFile()
 	defer func() {
 		_ = workbook.Close()
@@ -51,7 +51,7 @@ func InventoryPivotXLSX(entities []repo.EntityOut, family func(string) string) (
 		if err = workbook.SetCellValue(inventorySheetName, fmt.Sprintf("B%d", row), entity.Quantity); err != nil {
 			return nil, err
 		}
-		if err = workbook.SetCellValue(inventorySheetName, fmt.Sprintf("C%d", row), family(entity.ModelNumber)); err != nil {
+		if err = workbook.SetCellValue(inventorySheetName, fmt.Sprintf("C%d", row), family(entity)); err != nil {
 			return nil, err
 		}
 		row++

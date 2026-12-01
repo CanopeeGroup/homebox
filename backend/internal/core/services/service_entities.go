@@ -481,6 +481,13 @@ func (svc *EntityService) csvImport(ctx context.Context, gid uuid.UUID, data io.
 			}
 		})
 
+		if family := strings.TrimSpace(row.Family); family != "" {
+			fields = lo.Filter(fields, func(field repo.EntityFieldData, _ int) bool {
+				return field.Name != inventoryFamilyField
+			})
+			fields = append(fields, repo.EntityFieldData{Name: inventoryFamilyField, Type: "text", TextValue: family})
+		}
+
 		updateEntity := repo.EntityUpdate{
 			ID:       entity.ID,
 			TagIDs:   tagIds,
@@ -659,7 +666,7 @@ func (svc *EntityService) ExportCSV(ctx context.Context, gid uuid.UUID, hbURL st
 		return nil, err
 	}
 	for i := range sheet.Rows {
-		sheet.Rows[i].Family = family(sheet.Rows[i].ModelNumber)
+		sheet.Rows[i].Family = family(items[i])
 	}
 	if len(families) > 0 {
 		sheet.Rows = lo.Filter(sheet.Rows, func(row reporting.ExportCSVRow, _ int) bool {
@@ -734,7 +741,7 @@ func (svc *EntityService) ExportInventoryPivotXLSX(ctx context.Context, gid uuid
 	}
 	if len(families) > 0 {
 		items = lo.Filter(items, func(item repo.EntityOut, _ int) bool {
-			return lo.Contains(families, family(item.ModelNumber))
+			return lo.Contains(families, family(item))
 		})
 	}
 	out, err := reporting.InventoryPivotXLSX(items, family)

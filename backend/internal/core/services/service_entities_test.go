@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/samber/lo"
 	"github.com/stretchr/testify/require"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/repo"
 )
@@ -128,7 +129,7 @@ func TestImportCatalogCSVRequiresCorrectionsBeforeWriting(t *testing.T) {
 
 	ref := "CATALOG-" + fk.Str(8)
 	model, err := tRepos.EntityTemplates.Create(ctx, grp.ID, repo.EntityTemplateCreate{
-		Name: "Catalog model", DefaultModelNumber: &ref,
+		Name: "Catalog model", DefaultModelNumber: &ref, Family: "Quincaillerie",
 	})
 	require.NoError(t, err)
 
@@ -160,5 +161,8 @@ func TestImportCatalogCSVRequiresCorrectionsBeforeWriting(t *testing.T) {
 		item, err := tRepos.Entities.GetByRef(ctx, grp.ID, key)
 		require.NoError(t, err)
 		require.Equal(t, ref, item.ModelNumber)
+		require.Contains(t, lo.Map(item.Fields, func(field repo.EntityFieldData, _ int) string {
+			return field.Name + ":" + field.TextValue
+		}), "HB.family:Quincaillerie")
 	}
 }

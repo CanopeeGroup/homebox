@@ -1,7 +1,7 @@
 package services
 
 import (
- "context"
+	"context"
 	"fmt"
 	"strings"
 
@@ -28,14 +28,15 @@ type CSVModelIssues []CSVModelIssue
 func (CSVModelIssues) Error() string { return "CSV rows require model corrections" }
 
 func matchCSVModels(rows []reporting.ExportCSVRow, models []repo.EntityTemplateSummary, corrections map[int]uuid.UUID) error {
-	byID := make(map[uuid.UUID]string)
-	byReference := make(map[string][]string)
+	byID := make(map[uuid.UUID]repo.EntityTemplateSummary)
+	byReference := make(map[string][]repo.EntityTemplateSummary)
 	for _, model := range models {
 		ref := strings.TrimSpace(model.DefaultModelNumber)
 		if ref != "" {
-			byID[model.ID] = ref
+			model.DefaultModelNumber = ref
+			byID[model.ID] = model
 			key := strings.ToLower(ref)
-			byReference[key] = append(byReference[key], ref)
+			byReference[key] = append(byReference[key], model)
 		}
 	}
 
@@ -50,13 +51,13 @@ func matchCSVModels(rows []reporting.ExportCSVRow, models []repo.EntityTemplateS
 		matches := byReference[strings.ToLower(ref)]
 		reason := "unknown"
 		if id, corrected := corrections[i+2]; corrected {
-			if selected := byID[id]; selected != "" {
-				row.ModelNumber = selected
+			if selected, ok := byID[id]; ok {
+				applyCSVModel(row, selected)
 				continue
 			}
 			reason = "unavailable"
 		} else if len(matches) == 1 {
-			row.ModelNumber = matches[0]
+			applyCSVModel(row, matches[0])
 			continue
 		} else if len(matches) > 1 {
 			reason = "ambiguous"
@@ -71,10 +72,18 @@ func matchCSVModels(rows []reporting.ExportCSVRow, models []repo.EntityTemplateS
 	return nil
 }
 
+const inventoryFamilyField = "HB.family"
+
+func applyCSVModel(row *reporting.ExportCSVRow, model repo.EntityTemplateSummary) {
+	row.ModelNumber = model.DefaultModelNumber
+	if strings.TrimSpace(row.Family) == "" {
+		row.Family = strings.TrimSpace(model.Family)
+	}
+}
 
 // exportModelFamilies uses the catalog reference shared by imported and manually created items.
 // Conflicting families for a reference are left blank.
-func (svc *EntityService) exportModelFamilies(ctx context.Context, gid uuid.UUID) (func(string) string, error) {
+func (svc *EntityService) exportModelFamilies(ctx context.Context, gid uuid.UUID) (func(repo.EntityOut) string, error) {
 	models, err := svc.repo.EntityTemplates.GetAll(ctx, gid)
 	if err != nil {
 		return nil, err
@@ -91,5 +100,12 @@ func (svc *EntityService) exportModelFamilies(ctx context.Context, gid uuid.UUID
 			families[key] = model.Family
 		}
 	}
-	return func(ref string) string { return families[strings.ToLower(strings.TrimSpace(ref))] }, nil
+	return func(item repo.EntityOut) string {
+		for _, field := range item.Fields {
+			if field.Name == inventoryFamilyField && strings.TrimSpace(field.TextValue) != "" {
+				return strings.TrimSpace(field.TextValue)
+			}
+		}
+		return families[strings.ToLower(strings.TrimSpace(item.ModelNumber))]
+	}, nil
 }
