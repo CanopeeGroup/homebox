@@ -103,7 +103,6 @@
       <CardTitle :class="compact ? 'truncate text-base font-semibold leading-5' : 'truncate'">
         {{ template.name }}
       </CardTitle>
-      <p v-if="template['HB.family']" class="truncate text-xs text-muted-foreground">{{ template["HB.family"] }}</p>
       <CardDescription v-if="template.description" :class="compact ? 'truncate text-xs leading-4' : 'line-clamp-2'">
         {{ template.description }}
       </CardDescription>
