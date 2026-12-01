@@ -2,7 +2,7 @@
   <div>
     <AppImportDialog />
     <DialogRoot v-model:open="inventoryExportOpen">
-      <DialogContent>
+      <DialogContent class="w-[calc(100%-2rem)] sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Exporter l’inventaire {{ inventoryExportFormat === "xlsx" ? "Excel" : "CSV" }}</DialogTitle>
           <DialogDescription>Choisis les familles de produits à inclure dans l’export.</DialogDescription>
@@ -15,15 +15,15 @@
           <input v-model="exportAllFamilies" type="checkbox" class="accent-primary" />
           Toutes les familles
         </label>
-        <div v-if="!exportFamiliesLoading && !exportFamiliesError" class="max-h-64 space-y-2 overflow-y-auto">
-          <label v-for="family in exportFamilyOptions" :key="family" class="flex items-center gap-2">
+        <div v-if="!exportFamiliesLoading && !exportFamiliesError" class="grid max-h-[45vh] grid-cols-2 gap-x-4 gap-y-2 overflow-y-auto sm:grid-cols-4">
+          <label v-for="family in exportFamilyOptions" :key="family" class="flex min-w-0 items-center gap-2">
             <input
               type="checkbox"
-              class="accent-primary"
+              class="shrink-0 accent-primary"
               :checked="exportAllFamilies || selectedExportFamilies.includes(family)"
               @change="toggleExportFamily(family)"
             />
-            <span>{{ family || "Sans famille" }}</span>
+            <span class="min-w-0 break-words">{{ family || "Sans famille" }}</span>
           </label>
         </div>
         <DialogFooter>
