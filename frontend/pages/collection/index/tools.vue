@@ -201,6 +201,23 @@
             <template #default>{{ $t("tools.actions_set.clear_sub_location_items_sub") }}</template>
             <template #button>{{ $t("tools.actions_set.clear_sub_location_items_button") }}</template>
           </DetailAction>
+          <div
+            v-if="auth.user?.isSuperuser && (clearingArticlesProgress || clearedArticles !== null)"
+            class="space-y-2 py-3"
+          >
+            <p class="text-sm font-medium" role="status">
+              <template v-if="clearedArticles !== null">
+                {{ $t("tools.actions_set.clear_sub_location_items_success", { count: clearedArticles }) }}
+              </template>
+              <template v-else>Suppression des articles en cours…</template>
+            </p>
+            <progress
+              class="block h-2 w-full accent-primary"
+              :value="clearedArticles === null ? undefined : 1"
+              :max="1"
+              aria-label="Progression de la suppression des articles"
+            />
+          </div>
           <DetailAction v-if="auth.user?.isSuperuser" @action="wipeInventory">
             <template #title> {{ $t("tools.actions_set.wipe_inventory") }} </template>
             <!-- eslint-disable-next-line vue/no-v-html -->
@@ -441,6 +458,8 @@
   }
 
   const clearingSubLocationItems = ref(false);
+  const clearingArticlesProgress = ref(false);
+  const clearedArticles = ref<number | null>(null);
 
   const clearSubLocationItems = async () => {
     if (!auth.user?.isSuperuser || clearingSubLocationItems.value) return;
@@ -454,15 +473,25 @@
       const { isCanceled } = await confirm.open(t("tools.actions_set.clear_sub_location_items_confirm"));
       if (isCanceled) return;
 
+      clearedArticles.value = null;
+      clearingArticlesProgress.value = true;
       const result = await api.actions.clearSubLocationItems();
       if (result.error) {
         toast.error(t("tools.actions_set.clear_sub_location_items_error"));
         return;
       }
 
-      await refreshInventoryData();
+      clearedArticles.value = result.data.completed;
       toast.success(t("tools.actions_set.clear_sub_location_items_success", { count: result.data.completed }));
+      await refreshInventoryData();
+    } catch {
+      if (clearedArticles.value === null) {
+        toast.error(t("tools.actions_set.clear_sub_location_items_error"));
+      } else {
+        toast.error("Les articles ont été supprimés. Impossible d’actualiser l’inventaire.");
+      }
     } finally {
+      clearingArticlesProgress.value = false;
       clearingSubLocationItems.value = false;
     }
   };
