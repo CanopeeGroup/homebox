@@ -100,8 +100,15 @@
       @update:model-value="$emit('update:selected', $event === true)"
     />
     <CardHeader :class="compact && 'min-w-0 flex-1 p-0'">
-      <CardTitle :class="compact ? 'truncate text-base font-semibold leading-5' : 'truncate'">
-        {{ template.name }}
+      <CardTitle :class="compact ? 'flex min-w-0 items-baseline gap-2 text-base font-semibold leading-5' : 'flex min-w-0 items-baseline gap-2'">
+        <span class="min-w-0 truncate">{{ template.name }}</span>
+        <span
+          v-if="template.defaultModelNumber"
+          class="max-w-[45%] shrink-0 truncate text-xs font-normal text-muted-foreground"
+          :title="template.defaultModelNumber"
+        >
+          {{ template.defaultModelNumber }}
+        </span>
       </CardTitle>
       <CardDescription v-if="template.description" :class="compact ? 'truncate text-xs leading-4' : 'line-clamp-2'">
         {{ template.description }}
