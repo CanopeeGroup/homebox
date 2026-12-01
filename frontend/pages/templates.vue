@@ -18,9 +18,7 @@
   import TemplateCreateModal from "~/components/Template/CreateModal.vue";
   import {
     createTemplateCsv,
-    createTemplateExport,
     parseTemplateCsv,
-    parseTemplateExport,
     toTemplateCreate,
     type PortableTemplate,
   } from "~/lib/templates/import-export";
@@ -71,7 +69,6 @@
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const handleDuplicated = (_id: string) => refresh();
 
-  const jsonImportInput = ref<HTMLInputElement>();
   const csvImportInput = ref<HTMLInputElement>();
   const importing = ref(false);
   const exporting = ref(false);
@@ -158,24 +155,52 @@
     }
   }
 
-  const deleteSelectedTemplates = async () => {
-    if (!auth.user?.isSuperuser || !selectedTemplateIds.value.length) return;
-    const { isCanceled } = await confirm.open(
-      t("components.template.confirm_delete_selected", { count: selectedTemplateIds.value.length })
-    );
-    if (isCanceled) return;
+  const selectedFamilies = ref<string[]>([]);
+  const deletingTemplates = ref(false);
+  const selectedFamilyModels = computed(() =>
+    selectedFamilies.value.flatMap(family => families.value.get(family) ?? [])
+  );
 
-    let deleted = 0;
-    let failed = 0;
-    for (const id of selectedTemplateIds.value) {
-      const { error } = await api.templates.delete(id);
-      if (error) failed++;
-      else deleted++;
+  function setFamilySelected(family: string, selected: boolean) {
+    selectedFamilies.value = selected
+      ? [...new Set([...selectedFamilies.value, family])]
+      : selectedFamilies.value.filter(value => value !== family);
+  }
+
+  const deleteSelectedTemplates = async (fromFamilies = false) => {
+    const ids = fromFamilies ? selectedFamilyModels.value.map(model => model.id) : [...selectedTemplateIds.value];
+    if (!auth.user?.isSuperuser || !ids.length || deletingTemplates.value) return;
+    deletingTemplates.value = true;
+    try {
+      const { isCanceled } = await confirm.open(
+        fromFamilies
+          ? `Supprimer définitivement les ${ids.length} modèles des familles sélectionnées ?`
+          : t("components.template.confirm_delete_selected", { count: ids.length })
+      );
+      if (isCanceled) return;
+
+      let deleted = 0;
+      const failedIds: string[] = [];
+      for (const id of ids) {
+        try {
+          const { error } = await api.templates.delete(id);
+          if (error) failedIds.push(id);
+          else deleted++;
+        } catch {
+          failedIds.push(id);
+        }
+      }
+      if (!fromFamilies) selectedTemplateIds.value = failedIds;
+      await refresh();
+      if (fromFamilies) selectedFamilies.value = selectedFamilies.value.filter(family => families.value.has(family));
+      if (failedIds.length) {
+        toast.error(t("components.template.toast.delete_selected_failed", { deleted, failed: failedIds.length }));
+      } else {
+        toast.success(t("components.template.toast.deleted_selected", { count: deleted }));
+      }
+    } finally {
+      deletingTemplates.value = false;
     }
-    selectedTemplateIds.value = [];
-    await refresh();
-    if (failed) toast.error(t("components.template.toast.delete_selected_failed", { deleted, failed }));
-    else toast.success(t("components.template.toast.deleted_selected", { count: deleted }));
   };
 
   const getFullTemplates = async () => {
@@ -189,26 +214,22 @@
     return results.map(result => result.data);
   };
 
-  const download = (content: string, type: string, extension: "json" | "csv") => {
-    const blob = new Blob([content], { type });
+  const download = (content: string) => {
+    const blob = new Blob([content], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const link = window.document.createElement("a");
     link.href = url;
-    link.download = `homebox-templates-${new Date().toISOString().slice(0, 10)}.${extension}`;
+    link.download = `homebox-templates-${new Date().toISOString().slice(0, 10)}.csv`;
     link.click();
     URL.revokeObjectURL(url);
   };
 
-  const downloadTemplates = async (format: "json" | "csv") => {
+  const downloadTemplates = async () => {
     exporting.value = true;
     try {
       const fullTemplates = await getFullTemplates();
       if (!fullTemplates) return;
-      if (format === "json") {
-        download(JSON.stringify(createTemplateExport(fullTemplates), null, 2), "application/json", "json");
-      } else {
-        download(createTemplateCsv(fullTemplates), "text/csv;charset=utf-8", "csv");
-      }
+      download(createTemplateCsv(fullTemplates));
       toast.success(
         t("components.template.toast.exported", {
           count: fullTemplates.length,
@@ -221,20 +242,7 @@
     }
   };
 
-  const createImportedTemplates = async (portableTemplates: PortableTemplate[], format: "json" | "csv") => {
-    // CSV is deliberately self-contained (EntryName + Article). Do not make
-    // unrelated location/tag API calls before importing it: an exported CSV
-    // must always be directly re-importable.
-    let locations: Awaited<ReturnType<typeof api.items.getLocations>>["data"] = [];
-    let tags: Awaited<ReturnType<typeof api.tags.getAll>>["data"] = [];
-
-    if (format === "json") {
-      const [locationsResult, tagsResult] = await Promise.all([api.items.getLocations(), api.tags.getAll()]);
-      if (locationsResult.error || tagsResult.error) throw new Error("Could not load collection references");
-      locations = locationsResult.data;
-      tags = tagsResult.data;
-    }
-
+  const createImportedTemplates = async (portableTemplates: PortableTemplate[]) => {
     const existingNames = new Set((templates.value ?? []).map(template => template.name.trim().toLocaleLowerCase()));
     let imported = 0;
     let skipped = 0;
@@ -249,10 +257,10 @@
         continue;
       }
 
-      const result = await api.templates.create(toTemplateCreate(template, locations, tags));
+      const result = await api.templates.create(toTemplateCreate(template, [], []));
       if (result.error) {
         failures.push(template.name);
-        console.error("Template CSV/JSON import failed", template.name, result.error);
+        console.error("Template CSV import failed", template.name, result.error);
         continue;
       }
 
@@ -270,7 +278,7 @@
     toast.success(t("components.template.toast.imported", { imported, skipped }));
   };
 
-  const importTemplates = async (event: Event, format: "json" | "csv") => {
+  const importTemplates = async (event: Event) => {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     input.value = "";
@@ -279,9 +287,7 @@
     importing.value = true;
     try {
       const contents = await file.text();
-      const portableTemplates =
-        format === "json" ? parseTemplateExport(JSON.parse(contents)).templates : parseTemplateCsv(contents);
-      await createImportedTemplates(portableTemplates, format);
+      await createImportedTemplates(parseTemplateCsv(contents));
     } catch {
       toast.error(t("components.template.toast.import_failed"));
     } finally {
@@ -300,32 +306,17 @@
       </div>
       <div class="flex flex-wrap justify-end gap-2">
         <input
-          ref="jsonImportInput"
-          class="hidden"
-          type="file"
-          accept="application/json,.json"
-          @change="importTemplates($event, 'json')"
-        />
-        <input
           ref="csvImportInput"
           class="hidden"
           type="file"
           accept="text/csv,.csv"
-          @change="importTemplates($event, 'csv')"
+          @change="importTemplates"
         />
-        <Button variant="outline" :disabled="importing" @click="jsonImportInput?.click()">
-          <MdiUpload class="mr-2" />
-          {{ $t("components.template.import_json") }}
-        </Button>
-        <Button variant="outline" :disabled="exporting || !templates?.length" @click="downloadTemplates('json')">
-          <MdiDownload class="mr-2" />
-          {{ $t("components.template.export_json") }}
-        </Button>
         <Button variant="outline" :disabled="importing" @click="csvImportInput?.click()">
           <MdiUpload class="mr-2" />
           {{ $t("components.template.import_csv") }}
         </Button>
-        <Button variant="outline" :disabled="exporting || !templates?.length" @click="downloadTemplates('csv')">
+        <Button variant="outline" :disabled="exporting || !templates?.length" @click="downloadTemplates()">
           <MdiDownload class="mr-2" />
           {{ $t("components.template.export_csv") }}
         </Button>
@@ -338,16 +329,37 @@
 
     <TemplateCreateModal @created="handleRefresh" />
 
-    <div v-if="activeFamily === null && familyCards.length" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-      <NuxtLink
-        v-for="[family, members] in familyCards"
-        :key="family"
-        :to="{ path: '/templates', query: { family } }"
-        class="flex min-w-0 items-center justify-between gap-3 rounded-lg border bg-card p-4 text-card-foreground shadow-sm hover:border-primary focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <span class="break-words font-medium">{{ familyLabel(family) }}</span>
-        <span class="shrink-0 text-sm text-muted-foreground">{{ members.length }} {{ members.length > 1 ? "modèles" : "modèle" }}</span>
-      </NuxtLink>
+    <div v-if="activeFamily === null && familyCards.length">
+      <div v-if="auth.user?.isSuperuser && selectedFamilyModels.length" class="mb-3 flex flex-wrap items-center gap-3">
+        <span class="text-sm text-muted-foreground">{{ selectedFamilyModels.length }} modèle(s) sélectionné(s)</span>
+        <Button size="sm" variant="destructive" :disabled="deletingTemplates" @click="deleteSelectedTemplates(true)">
+          <MdiDelete class="mr-2" />
+          Supprimer la sélection
+        </Button>
+      </div>
+      <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <div
+          v-for="[family, members] in familyCards"
+          :key="family"
+          class="flex min-w-0 items-center rounded-lg border bg-card text-card-foreground shadow-sm hover:border-primary"
+        >
+          <Checkbox
+            v-if="auth.user?.isSuperuser"
+            class="ml-4"
+            :model-value="selectedFamilies.includes(family)"
+            :disabled="deletingTemplates"
+            :aria-label="`Sélectionner la famille ${familyLabel(family)}`"
+            @update:model-value="setFamilySelected(family, $event === true)"
+          />
+          <NuxtLink
+            :to="{ path: '/templates', query: { family } }"
+            class="flex min-w-0 flex-1 items-center justify-between gap-3 rounded-lg p-4 focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <span class="break-words font-medium">{{ familyLabel(family) }}</span>
+            <span class="shrink-0 text-sm text-muted-foreground">{{ members.length }} {{ members.length > 1 ? "modèles" : "modèle" }}</span>
+          </NuxtLink>
+        </div>
+      </div>
     </div>
 
     <div v-if="activeFamily !== null && auth.user?.isSuperuser && familyTemplates.length" class="mb-3 flex flex-wrap items-center gap-3 rounded-md border px-3 py-2">
@@ -366,7 +378,7 @@
       <Button size="sm" variant="outline" :disabled="!selectedTemplateIds.length || updatingFamily" @click="editingFamily = !editingFamily">
         Modifier la famille
       </Button>
-      <Button size="sm" variant="destructive" :disabled="!selectedTemplateIds.length || updatingFamily" @click="deleteSelectedTemplates">
+      <Button size="sm" variant="destructive" :disabled="!selectedTemplateIds.length || updatingFamily || deletingTemplates" @click="deleteSelectedTemplates()">
         <MdiDelete class="mr-2" />
         {{ $t("components.template.delete_selected") }}
       </Button>
