@@ -32,6 +32,13 @@ export class ActionsAPI extends BaseAPI {
     });
   }
 
+  clearSelectedLocationItems(locationIds: string[]) {
+    return this.http.post<{ locationIds: string[] }, ActionAmountResult>({
+      url: route("/actions/clear-selected-location-items"),
+      body: { locationIds },
+    });
+  }
+
   clearSubLocationItems() {
     return this.http.post<void, ActionAmountResult>({
       url: route("/actions/clear-sub-location-items"),

@@ -1,6 +1,44 @@
 <template>
   <div>
     <AppImportDialog />
+    <DialogRoot v-model:open="locationCleanupOpen">
+      <DialogContent :disable-close="locationCleanupRunning" @escape-key-down="guardLocationCleanupClose" @interact-outside="guardLocationCleanupClose">
+        <DialogHeader>
+          <DialogTitle>Vider les articles des emplacements spécifiques</DialogTitle>
+          <DialogDescription>Chaque emplacement coché inclut tous ses sous-emplacements.</DialogDescription>
+        </DialogHeader>
+        <p v-if="locationCleanupLoading" role="status">Chargement des emplacements…</p>
+        <p v-else-if="locationCleanupError" role="alert">{{ locationCleanupError }}</p>
+        <p v-else-if="!cleanupLocations.length" class="text-sm text-muted-foreground">Aucun emplacement.</p>
+        <div v-if="cleanupLocations.length" class="max-h-[45vh] space-y-1 overflow-auto">
+          <label
+            v-for="location in cleanupLocations"
+            :key="location.id"
+            class="flex items-center gap-2 py-1 text-sm"
+            :style="{ paddingInlineStart: `${location.parents.length}rem` }"
+          >
+            <input
+              type="checkbox"
+              class="shrink-0 accent-primary"
+              :checked="selectedCleanupLocations.includes(location.id) || location.parents.some(id => selectedCleanupLocations.includes(id))"
+              :disabled="locationCleanupRunning || location.parents.some(id => selectedCleanupLocations.includes(id))"
+              @change="toggleCleanupLocation(location.id, $event)"
+            />
+            <span>{{ location.name }}</span>
+          </label>
+        </div>
+        <div v-if="locationCleanupRunning" role="status" class="space-y-1 text-sm">
+          Suppression des articles en cours…
+          <progress class="block h-2 w-full accent-primary" aria-label="Progression de la suppression des articles" />
+        </div>
+        <DialogFooter>
+          <Button variant="outline" :disabled="locationCleanupRunning" @click="locationCleanupOpen = false">Annuler</Button>
+          <Button variant="destructive" :disabled="locationCleanupRunning || !selectedCleanupLocations.length" @click="clearSelectedLocations">
+            Supprimer les articles
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </DialogRoot>
     <DialogRoot v-model:open="inventoryExportOpen">
       <DialogContent class="w-[calc(100%-2rem)] sm:max-w-2xl">
         <DialogHeader>
@@ -210,6 +248,11 @@
               aria-label="Progression de la remise à zéro des quantités"
             />
           </div>
+          <DetailAction v-if="auth.user?.isSuperuser" @action="openLocationCleanup">
+            <template #title>Vider les articles des emplacements spécifiques</template>
+            Choisis les emplacements et sous-emplacements dont tu veux supprimer les articles.
+            <template #button>Choisir les emplacements</template>
+          </DetailAction>
           <DetailAction v-if="auth.user?.isSuperuser" @action="clearSubLocationItems">
             <template #title>{{ $t("tools.actions_set.clear_sub_location_items") }}</template>
             <template #default>{{ $t("tools.actions_set.clear_sub_location_items_sub") }}</template>
@@ -504,6 +547,86 @@
     } finally {
       quantityResetInProgress.value = false;
       resettingQuantities.value = false;
+    }
+  }
+
+  const locationCleanupOpen = ref(false);
+  const locationCleanupLoading = ref(false);
+  const locationCleanupRunning = ref(false);
+  const locationCleanupError = ref("");
+  const cleanupLocations = ref<Array<{ id: string; name: string; parents: string[] }>>([]);
+  const selectedCleanupLocations = ref<string[]>([]);
+  let cleanupCollectionId: string | null | undefined;
+
+  function guardLocationCleanupClose(event: Event) {
+    if (locationCleanupRunning.value) event.preventDefault();
+  }
+
+  function toggleCleanupLocation(id: string, event: Event) {
+    const checked = (event.target as HTMLInputElement).checked;
+    selectedCleanupLocations.value = checked
+      ? [...selectedCleanupLocations.value, id]
+      : selectedCleanupLocations.value.filter(selected => selected !== id);
+  }
+
+  async function openLocationCleanup() {
+    if (!auth.user?.isSuperuser || locationCleanupLoading.value || locationCleanupRunning.value) return;
+    if (status.value?.demo) {
+      await confirm.open(t("tools.demo_mode_error.wipe_inventory"));
+      return;
+    }
+    cleanupCollectionId = prefs.value.collectionId;
+    selectedCleanupLocations.value = [];
+    cleanupLocations.value = [];
+    locationCleanupError.value = "";
+    locationCleanupOpen.value = true;
+    locationCleanupLoading.value = true;
+    try {
+      const { data, error } = await useUserApi().items.getTree({ withItems: false });
+      if (error) throw new Error("Unable to load locations");
+      const flatten = (nodes: typeof data, parents: string[] = []) => {
+        for (const node of nodes) {
+          cleanupLocations.value.push({ id: node.id, name: node.name, parents });
+          flatten(node.children ?? [], [...parents, node.id]);
+        }
+      };
+      flatten(data);
+    } catch {
+      locationCleanupError.value = "Impossible de charger les emplacements.";
+    } finally {
+      locationCleanupLoading.value = false;
+    }
+  }
+
+  async function clearSelectedLocations() {
+    if (!auth.user?.isSuperuser || locationCleanupRunning.value || !selectedCleanupLocations.value.length) return;
+    const ids = [...selectedCleanupLocations.value];
+    const { isCanceled } = await confirm.open(
+      "Supprimer définitivement les articles des emplacements sélectionnés et de tous leurs sous-emplacements ?"
+    );
+    if (isCanceled || locationCleanupRunning.value) return;
+    if (cleanupCollectionId !== prefs.value.collectionId) {
+      locationCleanupError.value = "La collection active a changé. Rouvre la fenêtre pour actualiser les emplacements.";
+      return;
+    }
+
+    locationCleanupRunning.value = true;
+    locationCleanupError.value = "";
+    try {
+      const result = await useUserApi().actions.clearSelectedLocationItems(ids);
+      if (result.error) {
+        locationCleanupError.value = "Impossible de vider les emplacements sélectionnés.";
+        return;
+      }
+      locationCleanupOpen.value = false;
+      toast.success(t("tools.actions_set.clear_sub_location_items_success", { count: result.data.completed }));
+      await refreshInventoryData().catch(() => {
+        toast.error("Les articles ont été supprimés. Impossible d’actualiser l’inventaire.");
+      });
+    } catch {
+      locationCleanupError.value = "Impossible de confirmer la suppression des articles.";
+    } finally {
+      locationCleanupRunning.value = false;
     }
   }
 

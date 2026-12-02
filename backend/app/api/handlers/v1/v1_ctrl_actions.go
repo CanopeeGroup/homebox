@@ -169,3 +169,27 @@ func (ctrl *V1Controller) HandleResetProductQuantities() errchain.HandlerFunc {
 		return server.JSON(w, http.StatusOK, ActionAmountResult{Completed: count})
 	}
 }
+
+func (ctrl *V1Controller) HandleClearSelectedLocationItems() errchain.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		if ctrl.isDemo {
+			return validate.NewRequestError(errors.New("clearing articles is not allowed in demo mode"), http.StatusForbidden)
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+		var input struct {
+			LocationIDs []uuid.UUID `json:"locationIds"`
+		}
+		if err := server.Decode(r, &input); err != nil {
+			return validate.NewRequestError(err, http.StatusBadRequest)
+		}
+		ctx := services.NewContext(r.Context())
+		count, valid, err := ctrl.repo.Entities.ClearSelectedLocationItems(ctx, ctx.GID, input.LocationIDs)
+		if err != nil {
+			return validate.NewRequestError(err, http.StatusInternalServerError)
+		}
+		if !valid {
+			return validate.NewRequestError(errors.New("invalid selection of locations in the active collection"), http.StatusBadRequest)
+		}
+		return server.JSON(w, http.StatusOK, ActionAmountResult{Completed: count})
+	}
+}

@@ -3148,3 +3148,71 @@ func (r *EntityRepository) ListClosedProducts(ctx context.Context, gid uuid.UUID
 	}
 	return ClosedProductPage{Items: items, HasMore: hasMore}, nil
 }
+
+func (r *EntityRepository) ClearSelectedLocationItems(ctx context.Context, gid uuid.UUID, roots []uuid.UUID) (int, bool, error) {
+	tree, err := r.Tree(ctx, gid, TreeQuery{WithItems: false})
+	if err != nil {
+		return 0, false, err
+	}
+	locations := make(map[uuid.UUID]*TreeItem)
+	var index func(*TreeItem)
+	index = func(node *TreeItem) {
+		locations[node.ID] = node
+		for _, child := range node.Children {
+			index(child)
+		}
+	}
+	for i := range tree {
+		index(&tree[i])
+	}
+
+	selected := make(map[uuid.UUID]bool)
+	var ids []uuid.UUID
+	var include func(*TreeItem)
+	include = func(node *TreeItem) {
+		if selected[node.ID] {
+			return
+		}
+		selected[node.ID] = true
+		ids = append(ids, node.ID)
+		for _, child := range node.Children {
+			include(child)
+		}
+	}
+	for _, id := range roots {
+		node, ok := locations[id]
+		if !ok {
+			return 0, false, nil
+		}
+		include(node)
+	}
+	if len(ids) == 0 {
+		return 0, false, nil
+	}
+
+	tx, err := r.db.Tx(ctx)
+	if err != nil {
+		return 0, false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	total := 0
+	inCollection := entity.HasGroupWith(group.ID(gid))
+	for _, batch := range lo.Chunk(ids, 400) {
+		count, err := tx.Entity.Delete().Where(
+			inCollection,
+			entity.HasEntityTypeWith(entitytype.IsLocation(false)),
+			entity.HasParentWith(entity.IDIn(batch...), inCollection, entity.HasEntityTypeWith(entitytype.IsLocation(true))),
+		).Exec(ctx)
+		if err != nil {
+			return 0, false, err
+		}
+		total += count
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, false, err
+	}
+	if total > 0 {
+		r.publishMutationEvent(gid)
+	}
+	return total, true, nil
+}
