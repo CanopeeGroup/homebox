@@ -190,12 +190,6 @@
           </BaseSectionHeader>
         </template>
         <div class="divide-y border-t px-6 pb-3">
-          <DetailAction @action="resetItemDateTimes">
-            <template #title> {{ $t("tools.actions_set.zero_datetimes") }} </template>
-            <!-- eslint-disable-next-line vue/no-v-html -->
-            <div v-html="DOMPurify.sanitize($t('tools.actions_set.zero_datetimes_sub'))" />
-            <template #button> {{ $t("tools.actions_set.zero_datetimes_button") }} </template>
-          </DetailAction>
           <DetailAction v-if="auth.user?.isSuperuser" @action="clearSubLocationItems">
             <template #title>{{ $t("tools.actions_set.clear_sub_location_items") }}</template>
             <template #default>{{ $t("tools.actions_set.clear_sub_location_items_sub") }}</template>
@@ -224,6 +218,20 @@
             <div v-html="DOMPurify.sanitize($t('tools.actions_set.wipe_inventory_sub'))" />
             <template #button> {{ $t("tools.actions_set.wipe_inventory_button") }} </template>
           </DetailAction>
+          <div v-if="auth.user?.isSuperuser && (wipingInventory || wipedInventoryCount !== null)" class="space-y-2 py-3">
+            <p class="text-sm font-medium" role="status">
+              <template v-if="wipedInventoryCount !== null">
+                {{ $t("tools.toast.wipe_inventory_success", { results: wipedInventoryCount }) }}
+              </template>
+              <template v-else>Effacement de l’inventaire en cours…</template>
+            </p>
+            <progress
+              class="block h-2 w-full accent-primary"
+              :value="wipedInventoryCount === null ? undefined : 1"
+              :max="1"
+              aria-label="Progression de l’effacement de l’inventaire"
+            />
+          </div>
         </div>
       </BaseCard>
     </BaseContainer>
@@ -328,23 +336,6 @@
     window.open(url, "_blank");
     inventoryExportOpen.value = false;
   }
-
-  const resetItemDateTimes = async () => {
-    const { isCanceled } = await confirm.open(t("tools.actions_set.zero_datetimes_confirm"));
-
-    if (isCanceled) {
-      return;
-    }
-
-    const result = await api.actions.resetItemDateTimes();
-
-    if (result.error) {
-      toast.error(t("tools.toast.failed_zero_datetimes"));
-      return;
-    }
-
-    toast.success(t("tools.toast.asset_success", { results: result.data.completed }));
-  };
 
   // ---------------------------------------------------------------------------
   // Backup & Restore
@@ -496,7 +487,11 @@
     }
   };
 
+  const wipingInventory = ref(false);
+  const wipedInventoryCount = ref<number | null>(null);
+
   const wipeInventory = async () => {
+    if (!auth.user?.isSuperuser || wipingInventory.value) return;
     if (status.value?.demo) {
       await confirm.open(t("tools.demo_mode_error.wipe_inventory"));
       return;
@@ -504,18 +499,27 @@
 
     openDialog(DialogID.WipeInventory, {
       onClose: async result => {
-        if (!result) {
-          return;
+        if (!result || wipingInventory.value) return;
+
+        wipedInventoryCount.value = null;
+        wipingInventory.value = true;
+        try {
+          const apiResult = await api.actions.wipeInventory();
+          if (apiResult.error) {
+            toast.error(t("tools.toast.failed_wipe_inventory"));
+            return;
+          }
+
+          wipedInventoryCount.value = apiResult.data.completed;
+          toast.success(t("tools.toast.wipe_inventory_success", { results: apiResult.data.completed }));
+          await refreshInventoryData();
+        } catch {
+          toast.error(wipedInventoryCount.value === null
+            ? t("tools.toast.failed_wipe_inventory")
+            : "L’inventaire a été effacé. Impossible d’actualiser l’affichage.");
+        } finally {
+          wipingInventory.value = false;
         }
-
-        const apiResult = await api.actions.wipeInventory();
-
-        if (apiResult.error) {
-          toast.error(t("tools.toast.failed_wipe_inventory"));
-          return;
-        }
-
-        toast.success(t("tools.toast.wipe_inventory_success", { results: apiResult.data.completed }));
       },
     });
   };

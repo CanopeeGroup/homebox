@@ -140,23 +140,6 @@
       <BaseCard>
         <template #title>
           <BaseSectionHeader>
-            <span>{{ $t("profile.moved_notice_title") }}</span>
-            <template #description>{{ $t("profile.moved_notice_description") }}</template>
-          </BaseSectionHeader>
-        </template>
-        <div class="space-y-2 px-4 pb-4 text-sm text-muted-foreground">
-          <p>{{ $t("profile.moved_notice_body") }}</p>
-          <div class="flex flex-wrap gap-2">
-            <NuxtLink to="/collection/settings" class="text-primary underline">{{ $t("profile.moved_notice_link_settings") }}</NuxtLink>
-            <NuxtLink to="/collection/notifiers" class="text-primary underline">{{ $t("profile.moved_notice_link_notifiers") }}</NuxtLink>
-            <NuxtLink to="/collection/invites" class="text-primary underline">{{ $t("profile.moved_notice_link_invites") }}</NuxtLink>
-          </div>
-        </div>
-      </BaseCard>
-
-      <BaseCard>
-        <template #title>
-          <BaseSectionHeader>
             <MdiDelete class="-mt-1 mr-2" />
             <span>{{ $t("profile.delete_account") }}</span>
             <template #description>{{ $t("profile.delete_account_sub") }}</template>
