@@ -3081,16 +3081,20 @@ func (r *EntityRepository) ResetProductQuantities(ctx context.Context, gid uuid.
 	return count, err
 }
 
-func (r *EntityRepository) FindImportProduct(ctx context.Context, gid, locationID uuid.UUID, reference string) (uuid.UUID, error) {
-	ids, err := r.db.Entity.Query().
+func (r *EntityRepository) FindImportProduct(ctx context.Context, gid, locationID uuid.UUID, reference string, allowMove bool) (uuid.UUID, error) {
+	query := r.db.Entity.Query().
 		Where(
 			entity.HasGroupWith(group.ID(gid)),
-			entity.HasParentWith(entity.ID(locationID)),
 			entity.HasEntityTypeWith(entitytype.IsLocation(false)),
 			entity.ModelNumberEqualFold(reference),
-		).
-		Limit(2).
-		IDs(ctx)
+		)
+	ids, err := query.Clone().Where(entity.HasParentWith(entity.ID(locationID))).Limit(2).IDs(ctx)
+	if err == nil && len(ids) == 0 && allowMove {
+		ids, err = query.Limit(2).IDs(ctx)
+		if err == nil && len(ids) > 1 {
+			return uuid.Nil, fmt.Errorf("plusieurs produits portent la référence %q dans la collection : déplacement ambigu", reference)
+		}
+	}
 	if err != nil || len(ids) == 0 {
 		return uuid.Nil, err
 	}

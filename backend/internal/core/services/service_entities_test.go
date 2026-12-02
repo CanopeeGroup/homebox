@@ -193,4 +193,27 @@ func TestImportCatalogCSVReplacesProductInSameLocation(t *testing.T) {
 		}
 	}
 	require.Equal(t, map[string][]float64{"Nouveau nom": {3}, "Autre emplacement": {4}}, quantities)
+
+	moveRef := ref + "-MOVE"
+	_, err = tRepos.EntityTemplates.Create(ctx, grp.ID, repo.EntityTemplateCreate{Name: "Move test", DefaultModelNumber: &moveRef})
+	require.NoError(t, err)
+	var originalID uuid.UUID
+	var originalParent uuid.UUID
+	for _, location := range []string{"B", "C"} {
+		_, err := tSvc.Entities.ImportCatalogCSV(ctx, grp.ID, strings.NewReader(header+"A;"+location+";Article déplacé;"+moveRef+";5\n"), nil, nil)
+		require.NoError(t, err)
+		items, err := tRepos.Entities.GetAll(ctx, grp.ID)
+		require.NoError(t, err)
+		matches := lo.Filter(items, func(item repo.EntityOut, _ int) bool { return item.ModelNumber == moveRef })
+		require.Len(t, matches, 1)
+		require.NotNil(t, matches[0].Parent)
+		if location == "B" {
+			originalID = matches[0].ID
+			originalParent = matches[0].Parent.ID
+		} else {
+			require.Equal(t, originalID, matches[0].ID)
+			require.NotEqual(t, originalParent, matches[0].Parent.ID)
+			require.Equal(t, "C", matches[0].Parent.Name)
+		}
+	}
 }

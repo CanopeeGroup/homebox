@@ -320,6 +320,20 @@ func (svc *EntityService) csvImport(ctx context.Context, gid uuid.UUID, data io.
 		trace.WithAttributes(attribute.Int("rows.count", len(sheet.Rows))))
 	defer importSpan.End()
 
+	locationByReference := make(map[string]string)
+	multipleDestinations := make(map[string]bool)
+	for _, row := range sheet.Rows {
+		reference := strings.ToLower(strings.TrimSpace(row.ModelNumber))
+		if row.LocationOnly || reference == "" {
+			continue
+		}
+		path := serializeLocation(row.Location)
+		if previous, found := locationByReference[reference]; found && previous != path {
+			multipleDestinations[reference] = true
+		}
+		locationByReference[reference] = path
+	}
+
 	finished := 0
 
 	for i := range sheet.Rows {
@@ -416,7 +430,9 @@ func (svc *EntityService) csvImport(ctx context.Context, gid uuid.UUID, data io.
 
 		var matchingID uuid.UUID
 		if corrections != nil && row.ImportRef == "" && locationID != uuid.Nil && strings.TrimSpace(row.ModelNumber) != "" {
-			matchingID, err = svc.repo.Entities.FindImportProduct(ctx, gid, locationID, strings.TrimSpace(row.ModelNumber))
+			reference := strings.TrimSpace(row.ModelNumber)
+			allowMove := !multipleDestinations[strings.ToLower(reference)]
+			matchingID, err = svc.repo.Entities.FindImportProduct(ctx, gid, locationID, reference, allowMove)
 			if err != nil {
 				wrapped := fmt.Errorf("CSV row %d: %w", i+2, err)
 				recordServiceSpanError(rowSpan, wrapped)
