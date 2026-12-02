@@ -190,6 +190,11 @@
           </BaseSectionHeader>
         </template>
         <div class="divide-y border-t px-6 pb-3">
+          <DetailAction v-if="auth.user?.isSuperuser" @action="resetProductQuantities">
+            <template #title>Quantité des produits à zéro</template>
+            Remet à zéro les quantités des produits de la collection active, dans tous les emplacements.
+            <template #button>{{ resettingQuantities ? "Remise à zéro en cours…" : "Remettre à zéro" }}</template>
+          </DetailAction>
           <DetailAction v-if="auth.user?.isSuperuser" @action="clearSubLocationItems">
             <template #title>{{ $t("tools.actions_set.clear_sub_location_items") }}</template>
             <template #default>{{ $t("tools.actions_set.clear_sub_location_items_sub") }}</template>
@@ -446,6 +451,39 @@
     toast.success("Restauration terminée. Reconnectez-vous avec un compte présent dans la sauvegarde.");
     // The login form is the root page; /login does not exist in this fork.
     window.location.href = "/";
+  }
+
+  const resettingQuantities = ref(false);
+
+  async function resetProductQuantities() {
+    if (!auth.user?.isSuperuser || resettingQuantities.value) return;
+    if (status.value?.demo) {
+      await confirm.open("La remise à zéro des quantités est indisponible en mode démonstration.");
+      return;
+    }
+
+    resettingQuantities.value = true;
+    try {
+      const { isCanceled } = await confirm.open(
+        "Remettre à zéro les quantités de tous les produits de la collection active ?"
+      );
+      if (isCanceled) return;
+
+      const result = await api.actions.resetProductQuantities();
+      if (result.error) {
+        toast.error("Impossible de remettre les quantités à zéro.");
+        return;
+      }
+
+      toast.success(`Quantité remise à zéro pour ${result.data.completed} produit(s).`);
+      await refreshInventoryData().catch(() => {
+        toast.error("Les quantités ont été mises à jour. Impossible d’actualiser l’affichage.");
+      });
+    } catch {
+      toast.error("Impossible de confirmer la remise à zéro des quantités.");
+    } finally {
+      resettingQuantities.value = false;
+    }
   }
 
   const clearingSubLocationItems = ref(false);

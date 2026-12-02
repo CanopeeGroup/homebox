@@ -38,6 +38,12 @@ export class ActionsAPI extends BaseAPI {
     });
   }
 
+  resetProductQuantities() {
+    return this.http.post<void, ActionAmountResult>({
+      url: route("/actions/reset-product-quantities"),
+    });
+  }
+
   wipeInventory() {
     return this.http.post<void, ActionAmountResult>({
       url: route("/actions/wipe-inventory"),

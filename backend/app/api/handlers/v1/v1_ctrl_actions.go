@@ -155,3 +155,17 @@ func (ctrl *V1Controller) HandleWipeInventory() errchain.HandlerFunc {
 		return server.JSON(w, http.StatusOK, ActionAmountResult{Completed: totalCompleted})
 	}
 }
+
+func (ctrl *V1Controller) HandleResetProductQuantities() errchain.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		if ctrl.isDemo {
+			return validate.NewRequestError(errors.New("resetting quantities is not allowed in demo mode"), http.StatusForbidden)
+		}
+		ctx := services.NewContext(r.Context())
+		count, err := ctrl.repo.Entities.ResetProductQuantities(ctx, ctx.GID)
+		if err != nil {
+			return validate.NewRequestError(err, http.StatusInternalServerError)
+		}
+		return server.JSON(w, http.StatusOK, ActionAmountResult{Completed: count})
+	}
+}

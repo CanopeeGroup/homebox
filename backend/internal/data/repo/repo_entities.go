@@ -3069,3 +3069,14 @@ func ConvertEntitiesToTree(items []FlatTreeItem) []TreeItem {
 		return *itemMap[id]
 	})
 }
+
+func (r *EntityRepository) ResetProductQuantities(ctx context.Context, gid uuid.UUID) (int, error) {
+	count, err := r.db.Entity.Update().
+		Where(entity.HasGroupWith(group.ID(gid)), entity.HasEntityTypeWith(entitytype.IsLocation(false)), entity.QuantityNEQ(0)).
+		SetQuantity(0).
+		Save(ctx)
+	if err == nil && count > 0 {
+		r.publishMutationEvent(gid)
+	}
+	return count, err
+}
