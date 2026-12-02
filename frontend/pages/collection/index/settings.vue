@@ -15,17 +15,23 @@
   useHead({ title: `${t("collection.tabs.settings")}` });
 
   const api = useUserApi();
-  const { selectedCollection, load: reloadCollections } = useCollections();
+  const auth = useAuthContext();
+  const confirm = useConfirm();
+  const { collections, selectedCollection, clear, load: reloadCollections } = useCollections();
 
   const loading = ref(true);
   const saving = ref(false);
+  const deleting = ref(false);
+  const ownedCollectionId = ref<string | null>(null);
   const error = ref<string | null>(null);
 
   const group = ref<Group | null>(null);
   const name = ref("");
 
   const loadSettings = async () => {
-    if (!selectedCollection.value) {
+    ownedCollectionId.value = null;
+    const collectionId = selectedCollection.value?.id;
+    if (!collectionId) {
       loading.value = false;
       return;
     }
@@ -34,7 +40,12 @@
     error.value = null;
 
     try {
-      const res = await api.group.get(selectedCollection.value.id);
+      const [res, access] = await Promise.all([
+        api.group.get(collectionId),
+        auth.user?.isSuperuser ? api.group.getAccess() : null,
+      ]);
+      if (selectedCollection.value?.id !== collectionId) return;
+      if (access && !access.error && access.data?.isOwner) ownedCollectionId.value = collectionId;
       if (res.error || !res.data) {
         const msg = t("errors.api_failure") + String(res.error ?? "");
         error.value = msg;
@@ -49,7 +60,7 @@
       error.value = msg;
       toast.error(msg);
     } finally {
-      loading.value = false;
+      if (selectedCollection.value?.id === collectionId) loading.value = false;
     }
   };
 
@@ -97,6 +108,32 @@
       saving.value = false;
     }
   };
+
+  const deleteCollection = async () => {
+    const collection = selectedCollection.value;
+    if (!collection || !auth.user?.isSuperuser || ownedCollectionId.value !== collection.id ||
+        deleting.value || saving.value || collections.value.length <= 1) return;
+
+    deleting.value = true;
+    try {
+      const { isCanceled } = await confirm.open(`${collection.name} — ${t("collection.delete_confirm")}`);
+      if (isCanceled || selectedCollection.value?.id !== collection.id) return;
+      const result = await api.group.delete(collection.id);
+      if (result.error) {
+        toast.error(t("errors.api_failure"));
+        return;
+      }
+
+      clear();
+      await reloadCollections();
+      toast.success(t("collection.deleted_collection"));
+      window.location.assign("/locations");
+    } catch {
+      toast.error(t("errors.api_failure"));
+    } finally {
+      deleting.value = false;
+    }
+  };
 </script>
 
 <template>
@@ -114,11 +151,32 @@
         <FormTextField v-model="name" :label="$t('global.name')" />
 
         <div class="mt-4">
-          <Button variant="secondary" size="sm" :disabled="saving" @click="save">
+          <Button variant="secondary" size="sm" :disabled="saving || deleting" @click="save">
             <MdiLoading v-if="saving" class="mr-2 inline-block animate-spin" />
             <span>{{ $t("profile.update_group") }}</span>
           </Button>
         </div>
+      </div>
+
+      <div
+        v-if="selectedCollection && auth.user?.isSuperuser && ownedCollectionId === selectedCollection.id"
+        class="mt-4 space-y-3 rounded-md border bg-card p-4"
+      >
+        <h2 class="font-medium">{{ $t("collection.delete_collection") }}</h2>
+        <p class="text-sm text-muted-foreground">
+          {{ collections.length <= 1
+            ? "Ta dernière collection doit être conservée."
+            : "Supprime définitivement la collection active et son contenu." }}
+        </p>
+        <Button
+          variant="destructive"
+          size="sm"
+          :disabled="deleting || saving || collections.length <= 1"
+          @click="deleteCollection"
+        >
+          <MdiLoading v-if="deleting" class="mr-2 inline-block animate-spin" />
+          {{ $t("collection.delete_collection") }}
+        </Button>
       </div>
     </div>
   </div>
