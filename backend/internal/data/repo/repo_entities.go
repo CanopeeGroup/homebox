@@ -3103,3 +3103,48 @@ func (r *EntityRepository) FindImportProduct(ctx context.Context, gid, locationI
 	}
 	return ids[0], nil
 }
+
+type ClosedProductSummary struct {
+	ID          uuid.UUID `json:"id"`
+	Name        string    `json:"name"`
+	ModelNumber string    `json:"modelNumber"`
+}
+
+type ClosedProductPage struct {
+	Items   []ClosedProductSummary `json:"items"`
+	HasMore bool                   `json:"hasMore"`
+}
+
+func (r *EntityRepository) ListClosedProducts(ctx context.Context, gid uuid.UUID, page int, preview bool) (ClosedProductPage, error) {
+	query := r.db.Entity.Query().Where(
+		entity.HasGroupWith(group.ID(gid)),
+		entity.HasEntityTypeWith(entitytype.IsLocation(false)),
+		entity.HasFieldsWith(entityfield.Or(
+			entityfield.And(entityfield.Name("Produit Fermé"), entityfield.TextValue("Oui")),
+			entityfield.And(entityfield.Name("HB.family"), entityfield.TextValue("Produit Fermé")),
+		)),
+	)
+	if preview {
+		exists, err := query.Exist(ctx)
+		return ClosedProductPage{Items: []ClosedProductSummary{}, HasMore: exists}, err
+	}
+
+	const pageSize = 25
+	var items []ClosedProductSummary
+	err := query.Order(entity.ByName(), entity.ByID()).
+		Offset((page - 1) * pageSize).
+		Limit(pageSize + 1).
+		Select(entity.FieldID, entity.FieldName, entity.FieldModelNumber).
+		Scan(ctx, &items)
+	if err != nil {
+		return ClosedProductPage{}, err
+	}
+	hasMore := len(items) > pageSize
+	if hasMore {
+		items = items[:pageSize]
+	}
+	if items == nil {
+		items = []ClosedProductSummary{}
+	}
+	return ClosedProductPage{Items: items, HasMore: hasMore}, nil
+}

@@ -653,3 +653,18 @@ func (ctrl *V1Controller) HandleEntitiesExport() errchain.HandlerFunc {
 		return nil
 	}
 }
+
+func (ctrl *V1Controller) HandleClosedProductsList() errchain.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		ctx := services.NewContext(r.Context())
+		page := queryIntOrNegativeOne(r.URL.Query().Get("page"))
+		if page > 1_000_000 {
+			return validate.NewRequestError(errors.New("invalid page"), http.StatusBadRequest)
+		}
+		result, err := ctrl.repo.Entities.ListClosedProducts(ctx, ctx.GID, max(1, page), queryBool(r.URL.Query().Get("preview")))
+		if err != nil {
+			return err
+		}
+		return server.JSON(w, http.StatusOK, result)
+	}
+}

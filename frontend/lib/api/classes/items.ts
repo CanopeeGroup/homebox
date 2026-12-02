@@ -135,6 +135,12 @@ export class ItemsApi extends BaseAPI {
     return this.http.get<EntityPath[]>({ url: route(`/entities/${id}/path`) });
   }
 
+  getClosedProducts(page: number, preview: boolean) {
+    return this.http.get<{ items: Array<{ id: string; name: string; modelNumber: string }>; hasMore: boolean }>({
+      url: route("/entities/closed-products", { page, preview }),
+    });
+  }
+
   async getAll(q: ItemsQuery = {}) {
     const payload = await this.http.get<EntityListResult>({ url: route("/entities", q) });
     return payload;

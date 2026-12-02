@@ -82,14 +82,9 @@
   const { data: closedProducts, error: closedProductsError, status: closedProductsStatus, refresh: refreshClosedProducts } = useAsyncData(
     "closed-products",
     async () => {
-      const { data, error } = await api.items.getAll({
-        page: closedView.value ? closedPage.value : 1,
-        pageSize: closedView.value ? 100 : 1,
-        includeArchived: true,
-        fields: ["Produit Fermé=Oui", "HB.family=Produit Fermé"],
-      });
+      const { data, error } = await useUserApi().items.getClosedProducts(closedPage.value, !closedView.value);
       if (error) throw new Error("Impossible de charger les produits fermés.");
-      return { items: data.items, total: data.total };
+      return data;
     },
     { watch: [closedView, closedPage, () => prefs.value.collectionId] }
   );
@@ -403,7 +398,7 @@
       </div>
       <div class="mb-3">
         <NuxtLink
-          v-if="closedProductsStatus === 'success' && (closedProducts?.total ?? 0) > 0"
+          v-if="closedProductsStatus === 'success' && closedProducts?.hasMore"
           :to="{ path: '/templates', query: { closed: '1' } }"
           class="inline-flex items-center rounded-md border bg-card px-3 py-1.5 text-sm font-medium text-card-foreground hover:border-primary"
         >
@@ -453,12 +448,12 @@
           <span class="font-medium">{{ product.name }}</span>
           <span class="text-xs text-muted-foreground">{{ product.modelNumber }}</span>
         </NuxtLink>
-        <div v-if="closedProducts.total > 100" class="flex items-center justify-center gap-3">
+        <div v-if="closedPage > 1 || closedProducts.hasMore" class="flex items-center justify-center gap-3">
           <Button size="sm" variant="outline" aria-label="Page précédente" :disabled="closedPage <= 1" @click="closedPage--">
             <MdiChevronLeft />
           </Button>
-          <span>{{ closedPage }} / {{ Math.ceil(closedProducts.total / 100) }}</span>
-          <Button size="sm" variant="outline" aria-label="Page suivante" :disabled="closedPage * 100 >= closedProducts.total" @click="closedPage++">
+          <span>Page {{ closedPage }}</span>
+          <Button size="sm" variant="outline" aria-label="Page suivante" :disabled="!closedProducts.hasMore" @click="closedPage++">
             <MdiChevronRight />
           </Button>
         </div>
