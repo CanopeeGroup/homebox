@@ -78,6 +78,15 @@
                 Numéro de modèle manuel
                 <Input v-model="manualReferences[issue.row]" maxlength="255" :disabled="importLoading" />
               </label>
+              <label v-if="issue.reference" class="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  :checked="manualReferences[issue.row] === issue.reference"
+                  :disabled="importLoading || referenceTooLong(issue.reference)"
+                  @change="toggleOriginalReference(issue, $event)"
+                />
+                Reprendre le code article du CSV
+              </label>
               <label class="block text-sm">
                 Famille
                 <select
@@ -194,6 +203,13 @@
 
   function setIssueFamily(row: number, event: Event) {
     selectedFamilies.value[row] = (event.target as HTMLSelectElement).value;
+  }
+
+  const referenceTooLong = (reference: string) => new TextEncoder().encode(reference).length > 255;
+
+  function toggleOriginalReference(issue: CSVModelIssue, event: Event) {
+    const checked = (event.target as HTMLInputElement).checked;
+    manualReferences.value[issue.row] = checked ? issue.reference : "";
   }
 
   function filteredModels(selected?: string) {
