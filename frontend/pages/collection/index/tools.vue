@@ -195,6 +195,21 @@
             Remet à zéro les quantités des produits de la collection active, dans tous les emplacements.
             <template #button>{{ resettingQuantities ? "Remise à zéro en cours…" : "Remettre à zéro" }}</template>
           </DetailAction>
+          <div
+            v-if="auth.user?.isSuperuser && (quantityResetInProgress || resetQuantityCount !== null)"
+            class="space-y-2 py-3"
+          >
+            <p class="text-sm font-medium" role="status">
+              <template v-if="resetQuantityCount !== null">{{ resetQuantityCount }} produit(s) mis à jour.</template>
+              <template v-else>Remise à zéro des quantités en cours…</template>
+            </p>
+            <progress
+              class="block h-2 w-full accent-primary"
+              :value="resetQuantityCount === null ? undefined : 1"
+              :max="1"
+              aria-label="Progression de la remise à zéro des quantités"
+            />
+          </div>
           <DetailAction v-if="auth.user?.isSuperuser" @action="clearSubLocationItems">
             <template #title>{{ $t("tools.actions_set.clear_sub_location_items") }}</template>
             <template #default>{{ $t("tools.actions_set.clear_sub_location_items_sub") }}</template>
@@ -454,6 +469,8 @@
   }
 
   const resettingQuantities = ref(false);
+  const quantityResetInProgress = ref(false);
+  const resetQuantityCount = ref<number | null>(null);
 
   async function resetProductQuantities() {
     if (!auth.user?.isSuperuser || resettingQuantities.value) return;
@@ -469,12 +486,15 @@
       );
       if (isCanceled) return;
 
+      resetQuantityCount.value = null;
+      quantityResetInProgress.value = true;
       const result = await api.actions.resetProductQuantities();
       if (result.error) {
         toast.error("Impossible de remettre les quantités à zéro.");
         return;
       }
 
+      resetQuantityCount.value = result.data.completed;
       toast.success(`Quantité remise à zéro pour ${result.data.completed} produit(s).`);
       await refreshInventoryData().catch(() => {
         toast.error("Les quantités ont été mises à jour. Impossible d’actualiser l’affichage.");
@@ -482,6 +502,7 @@
     } catch {
       toast.error("Impossible de confirmer la remise à zéro des quantités.");
     } finally {
+      quantityResetInProgress.value = false;
       resettingQuantities.value = false;
     }
   }
