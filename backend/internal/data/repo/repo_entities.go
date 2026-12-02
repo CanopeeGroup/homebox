@@ -3130,21 +3130,21 @@ func (r *EntityRepository) ListClosedProducts(ctx context.Context, gid uuid.UUID
 	}
 
 	const pageSize = 25
-	var items []ClosedProductSummary
-	err := query.Order(entity.ByName(), entity.ByID()).
+	products, err := query.Order(entity.ByName(), entity.ByID()).
 		Offset((page - 1) * pageSize).
 		Limit(pageSize + 1).
 		Select(entity.FieldID, entity.FieldName, entity.FieldModelNumber).
-		Scan(ctx, &items)
+		All(ctx)
 	if err != nil {
 		return ClosedProductPage{}, err
 	}
-	hasMore := len(items) > pageSize
+	hasMore := len(products) > pageSize
 	if hasMore {
-		items = items[:pageSize]
+		products = products[:pageSize]
 	}
-	if items == nil {
-		items = []ClosedProductSummary{}
+	items := make([]ClosedProductSummary, 0, len(products))
+	for _, product := range products {
+		items = append(items, ClosedProductSummary{ID: product.ID, Name: product.Name, ModelNumber: product.ModelNumber})
 	}
 	return ClosedProductPage{Items: items, HasMore: hasMore}, nil
 }
