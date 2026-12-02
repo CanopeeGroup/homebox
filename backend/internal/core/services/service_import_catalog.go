@@ -33,6 +33,7 @@ type CSVProductCorrection struct {
 	Closed      bool   `json:"closed"`
 	Family      string `json:"family"`
 	Skip        bool   `json:"skip"`
+	KeepLocation bool  `json:"keepLocation"`
 }
 
 const closedProductLabel = "Produit Fermé"
@@ -64,8 +65,13 @@ func matchCSVModels(rows []reporting.ExportCSVRow, models []repo.EntityTemplateS
 
 		product := productCorrections[i+2]
 		if product.Skip {
-			// Keep CSV row numbers stable and exclude this row from all writes.
+			// Keep CSV row numbers stable. A location-only row reuses the normal path creation flow.
+			location := row.Location
 			*row = reporting.ExportCSVRow{}
+			if product.KeepLocation && len(location) > 0 {
+				row.Location = location
+				row.LocationOnly = true
+			}
 			continue
 		}
 		manualReference := strings.TrimSpace(product.ModelNumber)

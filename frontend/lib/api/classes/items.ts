@@ -198,7 +198,7 @@ export class ItemsApi extends BaseAPI {
     });
   }
 
-  async importWithProgress(file: File, corrections: Record<number, string>, onProgress: (done: number, total: number) => void, productCorrections: Record<number, { modelNumber?: string; closed?: boolean; family?: string; skip?: boolean }> = {}) {
+  async importWithProgress(file: File, corrections: Record<number, string>, onProgress: (done: number, total: number) => void, productCorrections: Record<number, { modelNumber?: string; closed?: boolean; family?: string; skip?: boolean; keepLocation?: boolean }> = {}) {
     const data = new FormData();
     data.append("csv", file);
     const selectedModels = Object.fromEntries(Object.entries(corrections).filter(([, id]) => id.trim() !== ""));

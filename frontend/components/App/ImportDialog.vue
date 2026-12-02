@@ -65,6 +65,22 @@
                 <input v-model="ignoredProducts[issue.row]" type="checkbox" :disabled="importLoading" />
                 Ignorer ce produit
               </label>
+              <fieldset v-if="ignoredProducts[issue.row] && issue.location" :disabled="importLoading" class="space-y-1 py-2 text-sm">
+                <legend class="font-medium">Voulez-vous créer l’emplacement de ce produit sans le produit ?</legend>
+                <div class="flex flex-wrap gap-4">
+                  <label class="flex items-center gap-2">
+                    <input v-model="keepLocations[issue.row]" type="radio" :name="`keep-location-${issue.row}`" :value="true" />
+                    Oui
+                  </label>
+                  <label class="flex items-center gap-2">
+                    <input v-model="keepLocations[issue.row]" type="radio" :name="`keep-location-${issue.row}`" :value="false" />
+                    Non
+                  </label>
+                </div>
+              </fieldset>
+              <p v-else-if="ignoredProducts[issue.row]" class="text-sm text-muted-foreground">
+                Cette ligne ne contient aucun emplacement.
+              </p>
               <select
                 :id="`import-model-${issue.row}`"
                 v-model="corrections[issue.row]"
@@ -164,6 +180,7 @@
   const manualReferences = ref<Record<number, string>>({});
   const closedProducts = ref<Record<number, boolean>>({});
   const ignoredProducts = ref<Record<number, boolean>>({});
+  const keepLocations = ref<Partial<Record<number, boolean>>>({});
   const selectedFamilies = ref<Record<number, string>>({});
   const familyOptions = ref<string[]>([]);
   const models = ref<EntityTemplateSummary[]>([]);
@@ -173,7 +190,9 @@
   const modelLimit = 100;
   const pageCount = computed(() => Math.ceil(issues.value.length / pageSize));
   const visibleIssues = computed(() => issues.value.slice((page.value - 1) * pageSize, page.value * pageSize));
-  const remaining = computed(() => issues.value.filter(issue => !ignoredProducts.value[issue.row] && !corrections.value[issue.row] && !manualReferences.value[issue.row]?.trim()).length);
+  const remaining = computed(() => issues.value.filter(issue => ignoredProducts.value[issue.row]
+    ? Boolean(issue.location) && keepLocations.value[issue.row] === undefined
+    : !corrections.value[issue.row] && !manualReferences.value[issue.row]?.trim()).length);
   let collection: string | null | undefined;
   const reasons: Record<CSVModelIssue["reason"], string> = {
     missing: "Référence manquante",
@@ -193,6 +212,7 @@
       manualReferences.value = {};
       closedProducts.value = {};
       ignoredProducts.value = {};
+      keepLocations.value = {};
       selectedFamilies.value = {};
       familyOptions.value = [];
       models.value = [];
@@ -249,7 +269,7 @@
       const rows = new Set([...Object.keys(manualReferences.value), ...Object.keys(closedProducts.value), ...Object.keys(selectedFamilies.value), ...Object.keys(ignoredProducts.value)]);
       const productCorrections = Object.fromEntries([...rows].map(key => {
         const row = Number(key);
-        return [row, { modelNumber: manualReferences.value[row]?.trim(), closed: closedProducts.value[row], family: selectedFamilies.value[row], skip: ignoredProducts.value[row] }];
+        return [row, { modelNumber: manualReferences.value[row]?.trim(), closed: closedProducts.value[row], family: selectedFamilies.value[row], skip: ignoredProducts.value[row], keepLocation: keepLocations.value[row] }];
       }));
       const result = await api.items.importWithProgress(importCsv.value, corrections.value, (done, rows) => {
         processed.value = done;
