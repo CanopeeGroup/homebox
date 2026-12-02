@@ -61,10 +61,14 @@
               <p class="text-sm text-muted-foreground">
                 {{ issue.location }} · {{ reasons[issue.reason] }}<span v-if="issue.reference"> ({{ issue.reference }})</span>
               </p>
+              <label class="flex items-center gap-2 text-sm font-medium">
+                <input v-model="ignoredProducts[issue.row]" type="checkbox" :disabled="importLoading" />
+                Ignorer ce produit
+              </label>
               <select
                 :id="`import-model-${issue.row}`"
                 v-model="corrections[issue.row]"
-                :disabled="importLoading || !models.length || !!manualReferences[issue.row]?.trim()"
+                :disabled="importLoading || ignoredProducts[issue.row] || !models.length || !!manualReferences[issue.row]?.trim()"
                 class="w-full rounded border bg-background p-2"
               >
                 <option value="">Choisir un modèle</option>
@@ -76,13 +80,13 @@
               </select>
               <label class="block text-sm">
                 Numéro de modèle manuel
-                <Input v-model="manualReferences[issue.row]" maxlength="255" :disabled="importLoading" />
+                <Input v-model="manualReferences[issue.row]" maxlength="255" :disabled="importLoading || ignoredProducts[issue.row]" />
               </label>
               <label v-if="issue.reference" class="flex items-center gap-2 text-sm">
                 <input
                   type="checkbox"
                   :checked="manualReferences[issue.row] === issue.reference"
-                  :disabled="importLoading || referenceTooLong(issue.reference)"
+                  :disabled="importLoading || ignoredProducts[issue.row] || referenceTooLong(issue.reference)"
                   @change="toggleOriginalReference(issue, $event)"
                 />
                 Reprendre le code article du CSV
@@ -92,7 +96,7 @@
                 <select
                   :value="selectedFamilies[issue.row] ?? ''"
                   @change="setIssueFamily(issue.row, $event)"
-                  :disabled="importLoading"
+                  :disabled="importLoading || ignoredProducts[issue.row]"
                   class="w-full rounded border bg-background p-2"
                 >
                   <option value="">Famille du CSV ou du modèle</option>
@@ -100,7 +104,7 @@
                 </select>
               </label>
               <label class="flex items-center gap-2 text-sm">
-                <input v-model="closedProducts[issue.row]" type="checkbox" :disabled="importLoading" />
+                <input v-model="closedProducts[issue.row]" type="checkbox" :disabled="importLoading || ignoredProducts[issue.row]" />
                 Produit Fermé
               </label>
             </div>
@@ -159,6 +163,7 @@
   const corrections = ref<Record<number, string>>({});
   const manualReferences = ref<Record<number, string>>({});
   const closedProducts = ref<Record<number, boolean>>({});
+  const ignoredProducts = ref<Record<number, boolean>>({});
   const selectedFamilies = ref<Record<number, string>>({});
   const familyOptions = ref<string[]>([]);
   const models = ref<EntityTemplateSummary[]>([]);
@@ -168,7 +173,7 @@
   const modelLimit = 100;
   const pageCount = computed(() => Math.ceil(issues.value.length / pageSize));
   const visibleIssues = computed(() => issues.value.slice((page.value - 1) * pageSize, page.value * pageSize));
-  const remaining = computed(() => issues.value.filter(issue => !corrections.value[issue.row] && !manualReferences.value[issue.row]?.trim()).length);
+  const remaining = computed(() => issues.value.filter(issue => !ignoredProducts.value[issue.row] && !corrections.value[issue.row] && !manualReferences.value[issue.row]?.trim()).length);
   let collection: string | null | undefined;
   const reasons: Record<CSVModelIssue["reason"], string> = {
     missing: "Référence manquante",
@@ -187,6 +192,7 @@
       corrections.value = {};
       manualReferences.value = {};
       closedProducts.value = {};
+      ignoredProducts.value = {};
       selectedFamilies.value = {};
       familyOptions.value = [];
       models.value = [];
@@ -240,10 +246,10 @@
     total.value = 0;
     const api = useUserApi();
     try {
-      const rows = new Set([...Object.keys(manualReferences.value), ...Object.keys(closedProducts.value), ...Object.keys(selectedFamilies.value)]);
+      const rows = new Set([...Object.keys(manualReferences.value), ...Object.keys(closedProducts.value), ...Object.keys(selectedFamilies.value), ...Object.keys(ignoredProducts.value)]);
       const productCorrections = Object.fromEntries([...rows].map(key => {
         const row = Number(key);
-        return [row, { modelNumber: manualReferences.value[row]?.trim(), closed: closedProducts.value[row], family: selectedFamilies.value[row] }];
+        return [row, { modelNumber: manualReferences.value[row]?.trim(), closed: closedProducts.value[row], family: selectedFamilies.value[row], skip: ignoredProducts.value[row] }];
       }));
       const result = await api.items.importWithProgress(importCsv.value, corrections.value, (done, rows) => {
         processed.value = done;

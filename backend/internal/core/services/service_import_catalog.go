@@ -32,6 +32,7 @@ type CSVProductCorrection struct {
 	ModelNumber string `json:"modelNumber"`
 	Closed      bool   `json:"closed"`
 	Family      string `json:"family"`
+	Skip        bool   `json:"skip"`
 }
 
 const closedProductLabel = "Produit Fermé"
@@ -62,6 +63,11 @@ func matchCSVModels(rows []reporting.ExportCSVRow, models []repo.EntityTemplateS
 		}
 
 		product := productCorrections[i+2]
+		if product.Skip {
+			// Keep CSV row numbers stable and exclude this row from all writes.
+			*row = reporting.ExportCSVRow{}
+			continue
+		}
 		manualReference := strings.TrimSpace(product.ModelNumber)
 		if manualReference != "" && len(manualReference) > 255 {
 			issues = append(issues, CSVModelIssue{Row: i + 2, Name: row.Name, Reference: manualReference, Location: strings.Join(row.Location, " / "), Reason: "invalid_reference"})
