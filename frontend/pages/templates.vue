@@ -401,18 +401,20 @@
           Supprimer la sélection
         </Button>
       </div>
-      <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      <div class="mb-3">
         <NuxtLink
           v-if="closedProductsStatus === 'success' && (closedProducts?.total ?? 0) > 0"
           :to="{ path: '/templates', query: { closed: '1' } }"
-          class="rounded-lg border bg-card p-4 font-medium text-card-foreground shadow-sm hover:border-primary"
+          class="inline-flex items-center rounded-md border bg-card px-3 py-1.5 text-sm font-medium text-card-foreground hover:border-primary"
         >
           Produit Fermé
         </NuxtLink>
-        <div v-else aria-disabled="true" class="rounded-lg border bg-card p-4 text-muted-foreground">
+        <div v-else aria-disabled="true" class="inline-flex flex-wrap items-baseline gap-x-2 rounded-md border bg-card px-3 py-1.5 text-sm text-muted-foreground">
           <span class="font-medium">Produit Fermé</span>
-          <p v-if="closedProductsStatus === 'success'" class="mt-1 text-xs">Aucun produit fermé</p>
+          <p v-if="closedProductsStatus === 'success'" class="text-xs">Aucun produit fermé</p>
         </div>
+      </div>
+      <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         <div
           v-for="[family, members] in familyCards"
           :key="family"
