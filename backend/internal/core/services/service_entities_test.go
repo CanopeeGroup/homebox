@@ -217,3 +217,47 @@ func TestImportCatalogCSVReplacesProductInSameLocation(t *testing.T) {
 		}
 	}
 }
+
+func TestImportCatalogCSVRequiresCorrectionsBeforeWritingWithoutNameColumn(t *testing.T) {
+	ctx := context.Background()
+	grp, err := tRepos.Groups.GroupCreate(ctx, "reference-import-"+fk.Str(4), uuid.Nil)
+	require.NoError(t, err)
+
+	ref := "KNOWN-" + fk.Str(8)
+	model, err := tRepos.EntityTemplates.Create(ctx, grp.ID, repo.EntityTemplateCreate{
+		Name: "Catalog product", DefaultModelNumber: &ref,
+	})
+	require.NoError(t, err)
+
+	csv := "Subfolder-level1;Subfolder-level2;HB.model_number;HB.quantity\n" +
+		"Warehouse;Known;" + ref + ";3\n" +
+		"Warehouse;Corrected;UNKNOWN;2\n" +
+		"Warehouse;Manual;OTHER;1\n" +
+		"Warehouse;Empty;;\n"
+	_, err = tSvc.Entities.ImportCatalogCSV(ctx, grp.ID, strings.NewReader(csv), nil, nil)
+	var issues CSVModelIssues
+	require.ErrorAs(t, err, &issues)
+	require.Len(t, issues, 2)
+	require.Equal(t, 3, issues[0].Row)
+	require.Equal(t, "UNKNOWN", issues[0].Reference)
+	require.Equal(t, "unknown", issues[0].Reason)
+	items, err := tRepos.Entities.GetAll(ctx, grp.ID)
+	require.NoError(t, err)
+	require.Empty(t, items)
+
+	count, err := tSvc.Entities.ImportCatalogCSV(ctx, grp.ID, strings.NewReader(csv),
+		map[int]uuid.UUID{3: model.ID}, nil, map[int]CSVProductCorrection{4: {ModelNumber: "MANUAL"}})
+	require.NoError(t, err)
+	require.Equal(t, 4, count)
+	items, err = tRepos.Entities.GetAll(ctx, grp.ID)
+	require.NoError(t, err)
+	require.Len(t, lo.Filter(items, func(item repo.EntityOut, _ int) bool {
+		return item.Name == model.Name && item.ModelNumber == ref
+	}), 2)
+	require.True(t, lo.ContainsBy(items, func(item repo.EntityOut) bool {
+		return item.Name == "MANUAL" && item.ModelNumber == "MANUAL"
+	}))
+	require.True(t, lo.ContainsBy(items, func(item repo.EntityOut) bool {
+		return item.Name == "Empty" && item.ModelNumber == ""
+	}))
+}

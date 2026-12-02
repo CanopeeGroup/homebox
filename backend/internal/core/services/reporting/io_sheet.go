@@ -262,11 +262,9 @@ func (s *IOSheet) Read(data io.Reader) error {
 				if name == "" || len(name) > 255 { return fmt.Errorf("row %d: invalid location name or missing parent", i+2) }
 			}
 			rowData.Location = rowData.FolderPath
-			rowData.LocationOnly = rowData.IsLocation || strings.TrimSpace(rowData.Name) == ""
-			// In the compact location-column format, an empty HB.name means this row
-			// exists only to ensure the location path exists. Ignore object-only
-			// columns on such rows so stray spreadsheet values cannot turn a
-			// location row into an invalid object import.
+			rowData.LocationOnly = rowData.IsLocation ||
+				(strings.TrimSpace(rowData.Name) == "" && strings.TrimSpace(rowData.ModelNumber) == "")
+			// Compact rows without a name or reference only create the location path.
 			if rowData.LocationOnly {
 				rowData.Name = ""
 				rowData.ModelNumber = ""

@@ -344,6 +344,9 @@ func (svc *EntityService) csvImport(ctx context.Context, gid uuid.UUID, data io.
 			progress(i, len(sheet.Rows))
 		}
 		row := sheet.Rows[i]
+		if corrections == nil && !row.LocationOnly && strings.TrimSpace(row.Name) == "" {
+			row.Name = strings.TrimSpace(row.ModelNumber)
+		}
 		if strings.TrimSpace(row.Name) == "" && len(row.Location) == 0 {
 			continue
 		}

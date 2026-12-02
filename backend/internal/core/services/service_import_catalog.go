@@ -59,7 +59,7 @@ func matchCSVModels(rows []reporting.ExportCSVRow, models []repo.EntityTemplateS
 	var issues CSVModelIssues
 	for i := range rows {
 		row := &rows[i]
-		if row.LocationOnly || (strings.TrimSpace(row.Name) == "" && len(row.Location) == 0) {
+		if row.LocationOnly || (strings.TrimSpace(row.Name) == "" && strings.TrimSpace(row.ModelNumber) == "" && len(row.Location) == 0) {
 			continue
 		}
 
@@ -102,6 +102,9 @@ func matchCSVModels(rows []reporting.ExportCSVRow, models []repo.EntityTemplateS
 				applyCSVModel(row, matches[0])
 			} else {
 				row.ModelNumber = manualReference
+				if strings.TrimSpace(row.Name) == "" {
+					row.Name = manualReference
+				}
 			}
 			continue
 		}
@@ -135,6 +138,12 @@ const inventoryFamilyField = "HB.family"
 
 func applyCSVModel(row *reporting.ExportCSVRow, model repo.EntityTemplateSummary) {
 	row.ModelNumber = model.DefaultModelNumber
+	if strings.TrimSpace(row.Name) == "" {
+		row.Name = model.Name
+	}
+	if strings.TrimSpace(row.Name) == "" {
+		row.Name = row.ModelNumber
+	}
 	if strings.TrimSpace(row.Family) == "" {
 		row.Family = strings.TrimSpace(model.Family)
 	}

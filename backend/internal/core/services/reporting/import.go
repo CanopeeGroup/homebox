@@ -9,7 +9,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/samber/lo"
 	"golang.org/x/text/encoding/charmap"
 	"golang.org/x/text/transform"
 )
@@ -17,13 +16,14 @@ import (
 // Required column headers in CSV/TSV imports. Exported so tests and other
 // packages share the same canonical strings.
 const (
-	HeaderHBLocation = "HB.location"
-	HeaderHBName     = "HB.name"
+	HeaderHBLocation    = "HB.location"
+	HeaderHBName        = "HB.name"
+	HeaderHBModelNumber = "HB.model_number"
 )
 
 var (
 	ErrNoHomeboxHeaders       = errors.New("no headers found")
-	ErrMissingRequiredHeaders = errors.New("missing required headers `" + HeaderHBLocation + "` or `" + HeaderHBName + "`")
+	ErrMissingRequiredHeaders = errors.New("expected HB.location and either HB.name or HB.model_number")
 )
 
 // determineSeparator determines the separator used in the CSV file
@@ -104,10 +104,10 @@ func parseHeaders(headers []string) (hbHeaders map[string]int, fieldHeaders []st
 		}
 	}
 
-	required := []string{HeaderHBLocation, HeaderHBName}
-	if !lo.EveryBy(required, func(h string) bool {
-		return lo.HasKey(hbHeaders, h)
-	}) {
+	_, hasLocation := hbHeaders[HeaderHBLocation]
+	_, hasName := hbHeaders[HeaderHBName]
+	_, hasModelNumber := hbHeaders[HeaderHBModelNumber]
+	if !hasLocation || (!hasName && !hasModelNumber) {
 		return nil, nil, ErrMissingRequiredHeaders
 	}
 

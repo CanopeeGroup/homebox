@@ -37,7 +37,7 @@
 
       <p v-if="!issues.length" class="text-sm text-muted-foreground">
         Emplacements : Subfolder-level1 à Subfolder-level4. Les colonnes de niveaux doivent être continues.
-        Une ligne avec HB.name crée directement l’objet dans le dernier niveau renseigné ; les chemins existants
+        Une ligne avec HB.name ou HB.model_number importe l’article dans le dernier niveau renseigné. Les chemins existants
         sont réutilisés et les fichiers Homebox habituels restent acceptés.
       </p>
 
@@ -56,7 +56,7 @@
           <div class="max-h-[45dvh] space-y-3 overflow-y-auto">
             <div v-for="issue in visibleIssues" :key="issue.row" class="space-y-1 rounded border p-2">
               <label :for="`import-model-${issue.row}`" class="block font-medium">
-                Ligne {{ issue.row }} · {{ issue.name }}
+                Ligne {{ issue.row }} · {{ issue.name || issue.reference || "Article sans nom" }}
               </label>
               <p class="text-sm text-muted-foreground">
                 {{ issue.location }} · {{ reasons[issue.reason] }}<span v-if="issue.reference"> ({{ issue.reference }})</span>
