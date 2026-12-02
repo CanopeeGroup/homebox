@@ -11,21 +11,34 @@
         <p v-else-if="locationCleanupError" role="alert">{{ locationCleanupError }}</p>
         <p v-else-if="!cleanupLocations.length" class="text-sm text-muted-foreground">Aucun emplacement.</p>
         <div v-if="cleanupLocations.length" class="max-h-[45vh] space-y-1 overflow-auto">
-          <label
-            v-for="location in cleanupLocations"
+          <div
+            v-for="location in visibleCleanupLocations"
             :key="location.id"
             class="flex items-center gap-2 py-1 text-sm"
             :style="{ paddingInlineStart: `${location.parents.length}rem` }"
           >
-            <input
-              type="checkbox"
-              class="shrink-0 accent-primary"
-              :checked="selectedCleanupLocations.includes(location.id) || location.parents.some(id => selectedCleanupLocations.includes(id))"
+            <button
+              v-if="location.hasChildren"
+              type="button"
+              class="size-6 shrink-0 rounded hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+              :aria-expanded="expandedCleanupLocations.has(location.id)"
+              :aria-label="`${expandedCleanupLocations.has(location.id) ? 'Replier' : 'Déplier'} ${location.name}`"
+              @click="toggleCleanupBranch(location.id)"
+            >
+              <span aria-hidden="true">{{ expandedCleanupLocations.has(location.id) ? "▾" : "▸" }}</span>
+            </button>
+            <span v-else class="size-6 shrink-0" aria-hidden="true" />
+            <label class="flex min-w-0 items-center gap-2">
+              <input
+                type="checkbox"
+                class="shrink-0 accent-primary"
+                :checked="selectedCleanupLocations.includes(location.id) || location.parents.some(id => selectedCleanupLocations.includes(id))"
               :disabled="locationCleanupRunning || location.parents.some(id => selectedCleanupLocations.includes(id))"
               @change="toggleCleanupLocation(location.id, $event)"
             />
-            <span>{{ location.name }}</span>
-          </label>
+              <span>{{ location.name }}</span>
+            </label>
+          </div>
         </div>
         <div v-if="locationCleanupRunning" role="status" class="space-y-1 text-sm">
           Suppression des articles en cours…
@@ -554,8 +567,17 @@
   const locationCleanupLoading = ref(false);
   const locationCleanupRunning = ref(false);
   const locationCleanupError = ref("");
-  const cleanupLocations = ref<Array<{ id: string; name: string; parents: string[] }>>([]);
+  const cleanupLocations = ref<Array<{ id: string; name: string; parents: string[]; hasChildren: boolean }>>([]);
   const selectedCleanupLocations = ref<string[]>([]);
+  const expandedCleanupLocations = ref(new Set<string>());
+  const visibleCleanupLocations = computed(() =>
+    cleanupLocations.value.filter(location => location.parents.every(id => expandedCleanupLocations.value.has(id)))
+  );
+
+  function toggleCleanupBranch(id: string) {
+    if (expandedCleanupLocations.value.has(id)) expandedCleanupLocations.value.delete(id);
+    else expandedCleanupLocations.value.add(id);
+  }
   let cleanupCollectionId: string | null | undefined;
 
   function guardLocationCleanupClose(event: Event) {
@@ -578,6 +600,7 @@
     cleanupCollectionId = prefs.value.collectionId;
     selectedCleanupLocations.value = [];
     cleanupLocations.value = [];
+    expandedCleanupLocations.value.clear();
     locationCleanupError.value = "";
     locationCleanupOpen.value = true;
     locationCleanupLoading.value = true;
@@ -586,7 +609,7 @@
       if (error) throw new Error("Unable to load locations");
       const flatten = (nodes: typeof data, parents: string[] = []) => {
         for (const node of nodes) {
-          cleanupLocations.value.push({ id: node.id, name: node.name, parents });
+          cleanupLocations.value.push({ id: node.id, name: node.name, parents, hasChildren: !!node.children?.length });
           flatten(node.children ?? [], [...parents, node.id]);
         }
       };
