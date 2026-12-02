@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import { onServerEvent, ServerEvent } from "~/composables/use-server-events";
   import { useI18n } from "vue-i18n";
   import { toast } from "@/components/ui/sonner";
   import MdiPlus from "~icons/mdi/plus";
@@ -77,21 +78,25 @@
   const route = useRoute();
   const closedView = computed(() => route.query.closed === "1");
   const closedPage = ref(1);
-  const { data: closedProducts, error: closedProductsError, status: closedProductsStatus } = useAsyncData(
+  const prefs = useViewPreferences();
+  const { data: closedProducts, error: closedProductsError, status: closedProductsStatus, refresh: refreshClosedProducts } = useAsyncData(
     "closed-products",
     async () => {
-      if (!closedView.value) return { items: [], total: 0 };
       const { data, error } = await api.items.getAll({
-        page: closedPage.value,
-        pageSize: 100,
+        page: closedView.value ? closedPage.value : 1,
+        pageSize: closedView.value ? 100 : 1,
         includeArchived: true,
         fields: ["Produit Fermé=Oui", "HB.family=Produit Fermé"],
       });
       if (error) throw new Error("Impossible de charger les produits fermés.");
       return { items: data.items, total: data.total };
     },
-    { watch: [closedView, closedPage] }
+    { watch: [closedView, closedPage, () => prefs.value.collectionId] }
   );
+
+  const refreshClosedProductCount = useDebounceFn(() => refreshClosedProducts(), 250, { maxWait: 1000 });
+  onServerEvent(ServerEvent.EntityMutation, refreshClosedProductCount);
+  onServerEvent(ServerEvent.InventoryMutation, refreshClosedProductCount);
 
   const activeFamily = computed(() => typeof route.query.family === "string" ? route.query.family : null);
   const familyLabel = (family: string) => family || "Sans famille";
@@ -398,11 +403,16 @@
       </div>
       <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         <NuxtLink
+          v-if="closedProductsStatus === 'success' && (closedProducts?.total ?? 0) > 0"
           :to="{ path: '/templates', query: { closed: '1' } }"
           class="rounded-lg border bg-card p-4 font-medium text-card-foreground shadow-sm hover:border-primary"
         >
           Produit Fermé
         </NuxtLink>
+        <div v-else aria-disabled="true" class="rounded-lg border bg-card p-4 text-muted-foreground">
+          <span class="font-medium">Produit Fermé</span>
+          <p v-if="closedProductsStatus === 'success'" class="mt-1 text-xs">Aucun produit fermé</p>
+        </div>
         <div
           v-for="[family, members] in familyCards"
           :key="family"
