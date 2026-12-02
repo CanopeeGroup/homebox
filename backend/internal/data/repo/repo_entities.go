@@ -3080,3 +3080,22 @@ func (r *EntityRepository) ResetProductQuantities(ctx context.Context, gid uuid.
 	}
 	return count, err
 }
+
+func (r *EntityRepository) FindImportProduct(ctx context.Context, gid, locationID uuid.UUID, reference string) (uuid.UUID, error) {
+	ids, err := r.db.Entity.Query().
+		Where(
+			entity.HasGroupWith(group.ID(gid)),
+			entity.HasParentWith(entity.ID(locationID)),
+			entity.HasEntityTypeWith(entitytype.IsLocation(false)),
+			entity.ModelNumberEqualFold(reference),
+		).
+		Limit(2).
+		IDs(ctx)
+	if err != nil || len(ids) == 0 {
+		return uuid.Nil, err
+	}
+	if len(ids) > 1 {
+		return uuid.Nil, fmt.Errorf("plusieurs produits portent la référence %q dans le même emplacement", reference)
+	}
+	return ids[0], nil
+}

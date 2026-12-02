@@ -361,7 +361,6 @@ func (svc *EntityService) csvImport(ctx context.Context, gid uuid.UUID, data io.
 				createRequired = false
 			}
 		}
-		rowSpan.SetAttributes(attribute.Bool("row.create_required", createRequired))
 
 		// ========================================
 		// Pre-Create tags as necessary
@@ -415,6 +414,19 @@ func (svc *EntityService) csvImport(ctx context.Context, gid uuid.UUID, data io.
 			continue
 		}
 
+		var matchingID uuid.UUID
+		if corrections != nil && row.ImportRef == "" && locationID != uuid.Nil && strings.TrimSpace(row.ModelNumber) != "" {
+			matchingID, err = svc.repo.Entities.FindImportProduct(ctx, gid, locationID, strings.TrimSpace(row.ModelNumber))
+			if err != nil {
+				wrapped := fmt.Errorf("CSV row %d: %w", i+2, err)
+				recordServiceSpanError(rowSpan, wrapped)
+				rowSpan.End()
+				return finished, wrapped
+			}
+			createRequired = matchingID == uuid.Nil
+		}
+		rowSpan.SetAttributes(attribute.Bool("row.create_required", createRequired))
+
 		// Auto-incrementing an asset ID is only appropriate when a brand new
 		// entity is being created. Re-importing a row whose import ref already
 		// exists must not consume a new asset ID, otherwise repeated imports of
@@ -450,7 +462,11 @@ func (svc *EntityService) csvImport(ctx context.Context, gid uuid.UUID, data io.
 				return 0, err
 			}
 		default:
-			entity, err = svc.repo.Entities.GetByRef(ctx, gid, row.ImportRef)
+			if matchingID != uuid.Nil {
+				entity, err = svc.repo.Entities.GetOneByGroup(ctx, gid, matchingID)
+			} else {
+				entity, err = svc.repo.Entities.GetByRef(ctx, gid, row.ImportRef)
+			}
 			if err != nil {
 				recordServiceSpanError(rowSpan, err)
 				rowSpan.End()

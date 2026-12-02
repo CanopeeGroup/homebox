@@ -166,3 +166,31 @@ func TestImportCatalogCSVRequiresCorrectionsBeforeWriting(t *testing.T) {
 		}), "HB.family:Quincaillerie")
 	}
 }
+
+func TestImportCatalogCSVReplacesProductInSameLocation(t *testing.T) {
+	ctx := context.Background()
+	grp, err := tRepos.Groups.GroupCreate(ctx, "upsert-import-"+fk.Str(4), uuid.Nil)
+	require.NoError(t, err)
+	ref := "UPSERT-" + fk.Str(8)
+	_, err = tRepos.EntityTemplates.Create(ctx, grp.ID, repo.EntityTemplateCreate{Name: "Upsert test", DefaultModelNumber: &ref})
+	require.NoError(t, err)
+
+	header := "Subfolder-level1;Subfolder-level2;HB.name;HB.model_number;HB.quantity\n"
+	for _, csv := range []string{
+		"A;B;Ancien nom;" + ref + ";12\nA;C;Autre emplacement;" + ref + ";4\n",
+		"A;B;Nouveau nom;" + strings.ToLower(ref) + ";3\n",
+	} {
+		_, err := tSvc.Entities.ImportCatalogCSV(ctx, grp.ID, strings.NewReader(header+csv), nil, nil)
+		require.NoError(t, err)
+	}
+
+	items, err := tRepos.Entities.GetAll(ctx, grp.ID)
+	require.NoError(t, err)
+	quantities := map[string][]float64{}
+	for _, item := range items {
+		if item.ModelNumber == ref {
+			quantities[item.Name] = append(quantities[item.Name], item.Quantity)
+		}
+	}
+	require.Equal(t, map[string][]float64{"Nouveau nom": {3}, "Autre emplacement": {4}}, quantities)
+}
