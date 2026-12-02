@@ -534,10 +534,6 @@
       <p class="mb-4 text-muted-foreground">
         {{ $t("pages.templates.no_templates") }}
       </p>
-      <Button @click="openDialog(DialogID.CreateTemplate)">
-        <MdiPlus class="mr-2" />
-        {{ $t("components.template.create_modal.title") }}
-      </Button>
     </div>
   </BaseContainer>
 </template>
