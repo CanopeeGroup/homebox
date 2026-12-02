@@ -2,9 +2,19 @@
   <div>
     <AppImportDialog />
     <DialogRoot v-model:open="locationCleanupOpen">
-      <DialogContent :disable-close="locationCleanupRunning" @escape-key-down="guardLocationCleanupClose" @interact-outside="guardLocationCleanupClose">
+      <DialogContent
+        :disable-close="locationCleanupRunning"
+        @escape-key-down="guardLocationCleanupClose"
+        @interact-outside="guardLocationCleanupClose"
+      >
         <DialogHeader>
-          <DialogTitle>Vider les articles des emplacements spécifiques</DialogTitle>
+          <DialogTitle>
+            {{
+              deletingLocations
+                ? "Supprimer des emplacements spécifiques"
+                : "Vider les articles des emplacements spécifiques"
+            }}
+          </DialogTitle>
           <DialogDescription>Chaque emplacement coché inclut tous ses sous-emplacements.</DialogDescription>
         </DialogHeader>
         <p v-if="locationCleanupLoading" role="status">Chargement des emplacements…</p>
@@ -32,22 +42,36 @@
               <input
                 type="checkbox"
                 class="shrink-0 accent-primary"
-                :checked="selectedCleanupLocations.includes(location.id) || location.parents.some(id => selectedCleanupLocations.includes(id))"
-              :disabled="locationCleanupRunning || location.parents.some(id => selectedCleanupLocations.includes(id))"
-              @change="toggleCleanupLocation(location.id, $event)"
-            />
+                :checked="
+                  selectedCleanupLocations.includes(location.id) ||
+                  location.parents.some(id => selectedCleanupLocations.includes(id))
+                "
+                :disabled="locationCleanupRunning || location.parents.some(id => selectedCleanupLocations.includes(id))"
+                @change="toggleCleanupLocation(location.id, $event)"
+              />
               <span>{{ location.name }}</span>
             </label>
           </div>
         </div>
         <div v-if="locationCleanupRunning" role="status" class="space-y-1 text-sm">
-          Suppression des articles en cours…
-          <progress class="block h-2 w-full accent-primary" aria-label="Progression de la suppression des articles" />
+          {{ deletingLocations ? "Suppression des emplacements en cours…" : "Suppression des articles en cours…" }}
+          <progress
+            class="block h-2 w-full accent-primary"
+            aria-label="Progression de la suppression"
+            :value="locationDeletionProgress?.completed"
+            :max="locationDeletionProgress?.total"
+          />
         </div>
         <DialogFooter>
-          <Button variant="outline" :disabled="locationCleanupRunning" @click="locationCleanupOpen = false">Annuler</Button>
-          <Button variant="destructive" :disabled="locationCleanupRunning || !selectedCleanupLocations.length" @click="clearSelectedLocations">
-            Supprimer les articles
+          <Button variant="outline" :disabled="locationCleanupRunning" @click="locationCleanupOpen = false"
+            >Annuler</Button
+          >
+          <Button
+            variant="destructive"
+            :disabled="locationCleanupRunning || !selectedCleanupLocations.length"
+            @click="applyLocationSelection"
+          >
+            {{ deletingLocations ? "Supprimer les emplacements" : "Supprimer les articles" }}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -261,9 +285,14 @@
               aria-label="Progression de la remise à zéro des quantités"
             />
           </div>
-          <DetailAction v-if="auth.user?.isSuperuser" @action="openLocationCleanup">
+          <DetailAction v-if="auth.user?.isSuperuser" @action="openLocationCleanup('items')">
             <template #title>Vider les articles des emplacements spécifiques</template>
             Choisis les emplacements et sous-emplacements dont tu veux supprimer les articles.
+            <template #button>Choisir les emplacements</template>
+          </DetailAction>
+          <DetailAction v-if="auth.user?.isSuperuser" @action="openLocationCleanup('locations')">
+            <template #title>Supprimer des emplacements spécifiques</template>
+            Choisis les emplacements à supprimer avec leurs sous-emplacements et leurs articles.
             <template #button>Choisir les emplacements</template>
           </DetailAction>
           <DetailAction v-if="auth.user?.isSuperuser" @action="clearSubLocationItems">
@@ -564,6 +593,8 @@
   }
 
   const locationCleanupOpen = ref(false);
+  const deletingLocations = ref(false);
+  const locationDeletionProgress = ref<{ completed: number; total: number }>();
   const locationCleanupLoading = ref(false);
   const locationCleanupRunning = ref(false);
   const locationCleanupError = ref("");
@@ -591,12 +622,14 @@
       : selectedCleanupLocations.value.filter(selected => selected !== id);
   }
 
-  async function openLocationCleanup() {
+  async function openLocationCleanup(mode: "items" | "locations") {
     if (!auth.user?.isSuperuser || locationCleanupLoading.value || locationCleanupRunning.value) return;
     if (status.value?.demo) {
       await confirm.open(t("tools.demo_mode_error.wipe_inventory"));
       return;
     }
+    deletingLocations.value = mode === "locations";
+    locationDeletionProgress.value = undefined;
     cleanupCollectionId = prefs.value.collectionId;
     selectedCleanupLocations.value = [];
     cleanupLocations.value = [];
@@ -621,11 +654,14 @@
     }
   }
 
-  async function clearSelectedLocations() {
+  async function applyLocationSelection() {
     if (!auth.user?.isSuperuser || locationCleanupRunning.value || !selectedCleanupLocations.value.length) return;
     const ids = [...selectedCleanupLocations.value];
+    const deleteLocations = deletingLocations.value;
     const { isCanceled } = await confirm.open(
-      "Supprimer définitivement les articles des emplacements sélectionnés et de tous leurs sous-emplacements ?"
+      deleteLocations
+        ? "Supprimer définitivement les emplacements sélectionnés, tous leurs sous-emplacements et les articles qu’ils contiennent ?"
+        : "Supprimer définitivement les articles des emplacements sélectionnés et de tous leurs sous-emplacements ?"
     );
     if (isCanceled || locationCleanupRunning.value) return;
     if (cleanupCollectionId !== prefs.value.collectionId) {
@@ -636,6 +672,11 @@
     locationCleanupRunning.value = true;
     locationCleanupError.value = "";
     try {
+      if (deleteLocations) {
+        await deleteSelectedLocationBranches(ids);
+        return;
+      }
+
       const result = await useUserApi().actions.clearSelectedLocationItems(ids);
       if (result.error) {
         locationCleanupError.value = "Impossible de vider les emplacements sélectionnés.";
@@ -647,9 +688,48 @@
         toast.error("Les articles ont été supprimés. Impossible d’actualiser l’inventaire.");
       });
     } catch {
-      locationCleanupError.value = "Impossible de confirmer la suppression des articles.";
+      locationCleanupError.value = deleteLocations
+        ? "Impossible de terminer la suppression des emplacements."
+        : "Impossible de confirmer la suppression des articles.";
     } finally {
       locationCleanupRunning.value = false;
+    }
+  }
+
+  async function deleteSelectedLocationBranches(ids: string[]) {
+    const selected = new Set(ids);
+    const roots = cleanupLocations.value.filter(
+      location => selected.has(location.id) && !location.parents.some(id => selected.has(id))
+    );
+    locationDeletionProgress.value = { completed: 0, total: roots.length };
+    try {
+      for (const root of roots) {
+        if (cleanupCollectionId !== prefs.value.collectionId || !auth.user?.isSuperuser) {
+          throw new Error("La collection ou les droits ont changé.");
+        }
+        const { error } = await api.items.deleteLocation(root.id);
+        if (error) throw new Error(`Impossible de supprimer « ${root.name} ».`);
+
+        locationDeletionProgress.value.completed++;
+        const removed = new Set(
+          cleanupLocations.value
+            .filter(location => location.id === root.id || location.parents.includes(root.id))
+            .map(location => location.id)
+        );
+        cleanupLocations.value = cleanupLocations.value.filter(location => !removed.has(location.id));
+        selectedCleanupLocations.value = selectedCleanupLocations.value.filter(id => !removed.has(id));
+      }
+
+      locationCleanupOpen.value = false;
+      toast.success("Les emplacements sélectionnés ont été supprimés.");
+    } catch (error) {
+      const completed = locationDeletionProgress.value.completed;
+      const message = error instanceof Error ? error.message : "Impossible de supprimer les emplacements.";
+      locationCleanupError.value = `${message} Branches supprimées : ${completed}/${roots.length}.`;
+    } finally {
+      await refreshInventoryData().catch(() => {
+        toast.error("Impossible d’actualiser l’inventaire.");
+      });
     }
   }
 
