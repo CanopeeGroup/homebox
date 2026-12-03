@@ -36,6 +36,26 @@ func TestClosedProductsSharedBetweenCollections(t *testing.T) {
 	existingID := create(existing.ID, "001 Local duplicate", "HB.family", "Produit Fermé")
 	future, err := tRepos.Groups.GroupCreate(ctx, "closed-future", uuid.Nil)
 	require.NoError(t, err)
+	itemType, err := tRepos.EntityTypes.GetDefault(ctx, future.ID, false)
+	require.NoError(t, err)
+	stockItem, err := tRepos.Entities.Create(ctx, future.ID, EntityCreate{
+		Name: "Stock without marker", ModelNumber: reference, EntityTypeID: itemType.ID,
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = tRepos.Entities.DeleteByGroup(ctx, future.ID, stockItem.ID) })
+	closed, err := tRepos.Entities.IsClosedProduct(ctx, stockItem)
+	require.NoError(t, err)
+	require.True(t, closed)
+
+	modelRef := "MODEL-" + uuid.NewString()
+	model, err := tRepos.EntityTemplates.Create(ctx, source.ID, EntityTemplateCreate{
+		Name: "000 Closed model", DefaultModelNumber: &modelRef,
+		Fields: []TemplateField{{Name: "Produit Fermé", Type: "text", TextValue: "Oui"}},
+	})
+	require.NoError(t, err)
+	closed, err = tRepos.Entities.IsClosedProduct(ctx, EntityOut{ModelNumber: modelRef})
+	require.NoError(t, err)
+	require.True(t, closed)
 
 	for _, test := range []struct {
 		gid uuid.UUID
@@ -52,6 +72,7 @@ func TestClosedProductsSharedBetweenCollections(t *testing.T) {
 
 		page, err := tRepos.Entities.ListClosedProducts(ctx, test.gid, 1, false)
 		require.NoError(t, err)
+		require.Contains(t, page.Items, ClosedProductSummary{TemplateID: &model.ID, Name: model.Name, ModelNumber: modelRef})
 		var matches []ClosedProductSummary
 		for _, product := range page.Items {
 			if product.ModelNumber == reference {

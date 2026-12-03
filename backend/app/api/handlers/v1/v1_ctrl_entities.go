@@ -254,6 +254,9 @@ func (ctrl *V1Controller) HandleEntityGet() errchain.HandlerFunc {
 		auth := services.NewContext(spanCtx)
 		span.SetAttributes(attribute.String("group.id", auth.GID.String()))
 		out, err := ctrl.repo.Entities.GetOneByGroup(auth, auth.GID, ID)
+		if err == nil && out.EntityType != nil && !out.EntityType.IsLocation {
+			out.ClosedProduct, err = ctrl.repo.Entities.IsClosedProduct(auth, out)
+		}
 		if err != nil {
 			recordCtrlSpanError(span, err)
 		}

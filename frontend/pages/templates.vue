@@ -66,9 +66,9 @@
   });
 
   // Wrapper functions to match event signatures
-  const handleRefresh = () => refresh();
+  const handleRefresh = () => Promise.all([refresh(), refreshClosedProducts()]);
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const handleDuplicated = (_id: string) => refresh();
+  const handleDuplicated = (_id: string) => handleRefresh();
 
   const csvImportInput = ref<HTMLInputElement>();
   const importing = ref(false);
@@ -94,6 +94,20 @@
   onServerEvent(ServerEvent.EntityMutation, refreshClosedProductCount);
   onServerEvent(ServerEvent.InventoryMutation, refreshClosedProductCount);
 
+  const closedRows = computed(() => {
+    const byId = new Map(templates.value.map(template => [template.id, template]));
+    const byReference = new Map(
+      templates.value
+        .filter(template => template.defaultModelNumber?.trim())
+        .map(template => [template.defaultModelNumber?.trim().toLowerCase(), template])
+    );
+    return (closedProducts.value?.items ?? []).map(product => ({
+      product,
+      template: (product.templateId ? byId.get(product.templateId) : undefined) ??
+        byReference.get(product.modelNumber.toLowerCase()),
+    }));
+  });
+
   const activeFamily = computed(() => typeof route.query.family === "string" ? route.query.family : null);
   const familyLabel = (family: string) => family || "Sans famille";
   const families = computed(() => {
@@ -111,7 +125,7 @@
   ));
   const familyTemplates = computed(() => families.value.get(activeFamily.value ?? "") ?? []);
 
-  watch(activeFamily, () => {
+  watch([activeFamily, closedView, closedPage], () => {
     currentPage.value = 1;
     selectedTemplateIds.value = [];
   });
@@ -128,8 +142,11 @@
     if (currentPage.value > pageCount) currentPage.value = pageCount;
   });
   const selectedTemplateIdSet = computed(() => new Set(selectedTemplateIds.value));
+  const selectableTemplates = computed(() =>
+    closedView.value ? closedRows.value.flatMap(({ template }) => template ? [template] : []) : familyTemplates.value
+  );
   const allTemplatesSelected = computed(
-    () => familyTemplates.value.length > 0 && familyTemplates.value.every(template => selectedTemplateIdSet.value.has(template.id))
+    () => selectableTemplates.value.length > 0 && selectableTemplates.value.every(template => selectedTemplateIdSet.value.has(template.id))
   );
 
   const setTemplateSelected = (id: string, selected: boolean) => {
@@ -139,14 +156,14 @@
   };
 
   const toggleAllTemplates = () => {
-    selectedTemplateIds.value = allTemplatesSelected.value ? [] : familyTemplates.value.map(template => template.id);
+    selectedTemplateIds.value = allTemplatesSelected.value ? [] : selectableTemplates.value.map(template => template.id);
   };
 
   const editingFamily = ref(false);
   const targetFamily = ref<string | null>(null);
   const updatingFamily = ref(false);
 
-  watch(activeFamily, () => {
+  watch([activeFamily, closedView, closedPage], () => {
     editingFamily.value = false;
     targetFamily.value = null;
   });
@@ -216,7 +233,7 @@
         }
       }
       if (!fromFamilies) selectedTemplateIds.value = failedIds;
-      await refresh();
+      await handleRefresh();
       if (fromFamilies) selectedFamilies.value = selectedFamilies.value.filter(family => families.value.has(family));
       if (failedIds.length) {
         toast.error(t("components.template.toast.delete_selected_failed", { deleted, failed: failedIds.length }));
@@ -397,20 +414,15 @@
           Supprimer la sélection
         </Button>
       </div>
-      <div class="mb-3">
-        <NuxtLink
-          v-if="closedProductsStatus === 'success' && closedProducts?.hasMore"
-          :to="{ path: '/templates', query: { closed: '1' } }"
-          class="inline-flex items-center rounded-md border bg-card px-3 py-1.5 text-sm font-medium text-card-foreground hover:border-primary"
-        >
-          Produit Fermé
-        </NuxtLink>
-        <div v-else aria-disabled="true" class="inline-flex flex-wrap items-baseline gap-x-2 rounded-md border bg-card px-3 py-1.5 text-sm text-muted-foreground">
-          <span class="font-medium">Produit Fermé</span>
-          <p v-if="closedProductsStatus === 'success'" class="text-xs">Aucun produit fermé</p>
-        </div>
-      </div>
       <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <NuxtLink
+          v-if="closedProductsStatus === 'success' && closedProducts?.total"
+          :to="{ path: '/templates', query: { closed: '1' } }"
+          class="flex min-w-0 items-center justify-between gap-3 rounded-lg border bg-card p-4 text-card-foreground shadow-sm hover:border-primary focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <span class="break-words font-medium">Produit Fermé</span>
+          <span class="shrink-0 text-sm text-muted-foreground">{{ closedProducts.total }} {{ closedProducts.total > 1 ? "modèles" : "modèle" }}</span>
+        </NuxtLink>
         <div
           v-for="[family, members] in familyCards"
           :key="family"
@@ -435,35 +447,7 @@
       </div>
     </div>
 
-    <section v-if="closedView" aria-label="Produits fermés">
-      <p v-if="closedProductsStatus === 'pending'" role="status">Chargement…</p>
-      <p v-else-if="closedProductsError" role="alert">Impossible de charger les produits fermés.</p>
-      <p v-else-if="!closedProducts?.items.length" class="text-muted-foreground">Aucun produit fermé.</p>
-      <div v-else class="grid gap-2">
-        <component
-          :is="product.id ? closedProductLink : 'div'"
-          v-for="product in closedProducts.items"
-          :key="product.modelNumber ? `ref:${product.modelNumber}` : `name:${product.name}`"
-          :to="product.id ? `/item/${product.id}` : undefined"
-          class="flex items-baseline gap-2 rounded-md border p-3"
-          :class="product.id && 'hover:border-primary'"
-        >
-          <span class="font-medium">{{ product.name }}</span>
-          <span class="text-xs text-muted-foreground">{{ product.modelNumber }}</span>
-        </component>
-        <div v-if="closedPage > 1 || closedProducts.hasMore" class="flex items-center justify-center gap-3">
-          <Button size="sm" variant="outline" aria-label="Page précédente" :disabled="closedPage <= 1" @click="closedPage--">
-            <MdiChevronLeft />
-          </Button>
-          <span>Page {{ closedPage }}</span>
-          <Button size="sm" variant="outline" aria-label="Page suivante" :disabled="!closedProducts.hasMore" @click="closedPage++">
-            <MdiChevronRight />
-          </Button>
-        </div>
-      </div>
-    </section>
-
-    <div v-if="activeFamily !== null && auth.user?.isSuperuser && familyTemplates.length" class="mb-3 flex flex-wrap items-center gap-3 rounded-md border px-3 py-2">
+    <div v-if="(closedView || activeFamily !== null) && auth.user?.isSuperuser && selectableTemplates.length" class="mb-3 flex flex-wrap items-center gap-3 rounded-md border px-3 py-2">
       <Checkbox
         :model-value="allTemplatesSelected ? true : selectedTemplateIds.length ? 'indeterminate' : false"
         :aria-label="$t('components.template.select_all')"
@@ -500,6 +484,48 @@
       </label>
       <Button type="submit" size="sm" :disabled="targetFamily === null || updatingFamily">Appliquer à la sélection</Button>
     </form>
+
+    <section v-if="closedView" aria-label="Produits fermés">
+      <p v-if="closedProductsStatus === 'pending'" role="status">Chargement…</p>
+      <p v-else-if="closedProductsError" role="alert">Impossible de charger les produits fermés.</p>
+      <p v-else-if="!closedProducts?.items.length" class="text-muted-foreground">Aucun produit fermé.</p>
+      <div v-else class="grid gap-2">
+        <template
+          v-for="{ product, template } in closedRows"
+          :key="product.modelNumber ? `ref:${product.modelNumber}` : `name:${product.name}`"
+        >
+          <TemplateCard
+            v-if="template"
+            class="template-row"
+            :template="template"
+            compact
+            :selectable="auth.user?.isSuperuser"
+            :selected="selectedTemplateIdSet.has(template.id)"
+            @update:selected="setTemplateSelected(template.id, $event)"
+            @deleted="handleRefresh"
+            @duplicated="handleDuplicated"
+          />
+          <component
+            :is="product.templateId || product.id ? closedProductLink : 'div'"
+            v-else
+            :to="product.templateId ? `/template/${product.templateId}` : product.id ? `/item/${product.id}` : undefined"
+            class="flex min-w-0 items-baseline gap-2 rounded-lg border bg-card px-3 py-2 shadow"
+          >
+            <span class="min-w-0 truncate font-semibold">{{ product.name }}</span>
+            <span class="shrink-0 text-xs text-muted-foreground">{{ product.modelNumber }}</span>
+          </component>
+        </template>
+        <div v-if="closedPage > 1 || closedProducts.hasMore" class="flex items-center justify-center gap-3">
+          <Button size="sm" variant="outline" aria-label="Page précédente" :disabled="closedPage <= 1" @click="closedPage--">
+            <MdiChevronLeft />
+          </Button>
+          <span>Page {{ closedPage }}</span>
+          <Button size="sm" variant="outline" aria-label="Page suivante" :disabled="!closedProducts.hasMore" @click="closedPage++">
+            <MdiChevronRight />
+          </Button>
+        </div>
+      </div>
+    </section>
 
     <div v-if="activeFamily !== null && familyTemplates.length" class="flex flex-col gap-1">
       <TemplateCard

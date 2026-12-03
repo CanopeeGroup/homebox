@@ -782,6 +782,7 @@ export interface EntityListResult {
 }
 
 export interface EntityOut {
+  closedProduct?: boolean;
   archived: boolean;
   /** @example "0" */
   assetId: string;

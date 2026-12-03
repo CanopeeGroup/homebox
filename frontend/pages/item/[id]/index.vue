@@ -209,12 +209,9 @@
         name: "items.model_number",
         text: item.value?.modelNumber,
       },
-      ...(item.value.fields.some(field => field.name === "HB.family" && field.textValue === "Produit Fermé") &&
-      !item.value.fields.some(field => field.name === "Produit Fermé")
-        ? [{ name: "Produit Fermé", text: "Oui" }]
-        : []),
+      { name: "Produit Fermé", text: item.value.closedProduct ? "Oui" : "Non" },
       ...item.value.fields
-        .filter(field => !(field.name === "HB.family" && field.textValue === "Produit Fermé"))
+        .filter(field => field.name !== "Produit Fermé" && !(field.name === "HB.family" && field.textValue === "Produit Fermé"))
         .map(field => {
           /**
            * Support Special URL Syntax

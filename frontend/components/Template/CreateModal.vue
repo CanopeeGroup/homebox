@@ -18,6 +18,10 @@
       />
 
       <FormTextField v-model="form.family" label="Famille" :max-length="255" />
+      <label class="flex items-center gap-2 text-sm">
+        <input v-model="form.closed" type="checkbox" class="accent-primary" />
+        Produit Fermé
+      </label>
 
       <div class="mt-4 flex justify-end">
         <Button type="submit" :loading="loading">{{ $t("global.create") }}</Button>
@@ -46,10 +50,11 @@
     defaultName: "",
     defaultModelNumber: "",
     family: "",
+    closed: false,
   });
 
   function reset() {
-    Object.assign(form, { name: "", defaultName: "", defaultModelNumber: "", family: "" });
+    Object.assign(form, { name: "", defaultName: "", defaultModelNumber: "", family: "", closed: false });
     loading.value = false;
   }
 
@@ -80,7 +85,9 @@
       includeWarrantyFields: false,
       includePurchaseFields: false,
       includeSoldFields: false,
-      fields: [],
+      fields: form.closed
+        ? [{ id: "00000000-0000-0000-0000-000000000000", name: "Produit Fermé", type: "text", textValue: "Oui", booleanValue: false, numberValue: 0, timeValue: "0001-01-01T00:00:00Z" }]
+        : [],
     };
 
     const { error } = await api.templates.create(createData);

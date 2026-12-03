@@ -4,9 +4,11 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"sort"
 	"strings"
 	"time"
 
+	"entgo.io/ent/dialect/sql"
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 	"github.com/samber/lo"
@@ -22,6 +24,7 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/maintenanceentry"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/predicate"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/tag"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/templatefield"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/types"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -194,7 +197,8 @@ type (
 
 		SerialNumber string `json:"serialNumber"`
 		ModelNumber  string `json:"modelNumber"`
-		Manufacturer string `json:"manufacturer"`
+		Manufacturer  string `json:"manufacturer"`
+		ClosedProduct bool   `json:"closedProduct"`
 
 		// Warranty
 		LifetimeWarranty bool       `json:"lifetimeWarranty"`
@@ -3106,6 +3110,7 @@ func (r *EntityRepository) FindImportProduct(ctx context.Context, gid, locationI
 
 type ClosedProductSummary struct {
 	ID          *uuid.UUID `json:"id,omitempty"`
+	TemplateID  *uuid.UUID `json:"templateId,omitempty"`
 	Name        string     `json:"name"`
 	ModelNumber string     `json:"modelNumber"`
 }
@@ -3113,55 +3118,109 @@ type ClosedProductSummary struct {
 type ClosedProductPage struct {
 	Items   []ClosedProductSummary `json:"items"`
 	HasMore bool                   `json:"hasMore"`
+	Total   int                    `json:"total"`
 }
 
-func (r *EntityRepository) ListClosedProducts(ctx context.Context, gid uuid.UUID, page int, preview bool) (ClosedProductPage, error) {
-	query := r.db.Entity.Query().Where(
+func (r *EntityRepository) closedArticles() *ent.EntityQuery {
+	return r.db.Entity.Query().Where(
 		entity.HasEntityTypeWith(entitytype.IsLocation(false)),
 		entity.HasFieldsWith(entityfield.Or(
 			entityfield.And(entityfield.Name("Produit Fermé"), entityfield.TextValue("Oui")),
 			entityfield.And(entityfield.Name("HB.family"), entityfield.TextValue("Produit Fermé")),
 		)),
 	)
-	if preview {
-		exists, err := query.Exist(ctx)
-		return ClosedProductPage{Items: []ClosedProductSummary{}, HasMore: exists}, err
-	}
+}
 
-	// Share catalog information across collections. Only the active collection
-	// can supply a link to an inventory record.
+func (r *EntityRepository) closedTemplates() *ent.EntityTemplateQuery {
+	return r.db.EntityTemplate.Query().Where(entitytemplate.HasFieldsWith(
+		templatefield.Name("Produit Fermé"), templatefield.TextValue("Oui"),
+	))
+}
+
+func normalizedClosedValue(value string) string {
+	return strings.ToLower(strings.TrimSpace(value))
+}
+
+func normalizedClosedField(s *sql.Selector, field, value string) *sql.Predicate {
+	return sql.P(func(b *sql.Builder) {
+		b.WriteString("LOWER(TRIM(COALESCE(").Ident(s.C(field)).WriteString(", ''))) = ").Arg(value)
+	})
+}
+
+// IsClosedProduct resolves the shared status of an article from its catalog reference.
+func (r *EntityRepository) IsClosedProduct(ctx context.Context, item EntityOut) (bool, error) {
+	ref := normalizedClosedValue(item.ModelNumber)
+	name := normalizedClosedValue(item.Name)
+	exists, err := r.closedArticles().Where(func(s *sql.Selector) {
+		s.Where(normalizedClosedField(s, entity.FieldModelNumber, ref))
+		if ref == "" {
+			s.Where(normalizedClosedField(s, entity.FieldName, name))
+		}
+	}).Exist(ctx)
+	if err != nil || exists {
+		return exists, err
+	}
+	return r.closedTemplates().Where(func(s *sql.Selector) {
+		s.Where(normalizedClosedField(s, entitytemplate.FieldDefaultModelNumber, ref))
+		if ref == "" {
+			s.Where(normalizedClosedField(s, entitytemplate.FieldName, name))
+		}
+	}).Exist(ctx)
+}
+
+func (r *EntityRepository) ListClosedProducts(ctx context.Context, gid uuid.UUID, page int, preview bool) (ClosedProductPage, error) {
+	query := r.closedArticles()
+	if !preview {
+		query.WithGroup(func(q *ent.GroupQuery) { q.Where(group.ID(gid)).Select(group.FieldID) })
+	}
 	products, err := query.Order(entity.ByName(), entity.ByID()).
-		WithGroup(func(q *ent.GroupQuery) { q.Where(group.ID(gid)).Select(group.FieldID) }).
-		Select(entity.FieldID, entity.FieldName, entity.FieldModelNumber).
-		All(ctx)
+		Select(entity.FieldID, entity.FieldName, entity.FieldModelNumber).All(ctx)
+	if err != nil {
+		return ClosedProductPage{}, err
+	}
+	models, err := r.closedTemplates().Order(entitytemplate.ByName(), entitytemplate.ByID()).
+		Select(entitytemplate.FieldID, entitytemplate.FieldName, entitytemplate.FieldDefaultModelNumber).All(ctx)
 	if err != nil {
 		return ClosedProductPage{}, err
 	}
 
-	items := make([]ClosedProductSummary, 0, len(products))
-	positions := make(map[string]int, len(products))
-	for _, product := range products {
-		ref := strings.TrimSpace(product.ModelNumber)
-		key := "ref:" + strings.ToLower(ref)
-		if ref == "" {
-			key = "name:" + strings.ToLower(strings.TrimSpace(product.Name))
+	items := make([]ClosedProductSummary, 0, len(products)+len(models))
+	positions := make(map[string]int, len(products)+len(models))
+	add := func(name, reference string) *ClosedProductSummary {
+		key := "ref:" + normalizedClosedValue(reference)
+		if key == "ref:" {
+			key = "name:" + normalizedClosedValue(name)
 		}
-
 		position, exists := positions[key]
 		if !exists {
 			position = len(items)
 			positions[key] = position
-			items = append(items, ClosedProductSummary{Name: product.Name, ModelNumber: ref})
+			items = append(items, ClosedProductSummary{Name: name, ModelNumber: strings.TrimSpace(reference)})
 		}
-		if product.Edges.Group != nil && items[position].ID == nil {
-			items[position].ID = &product.ID
+		return &items[position]
+	}
+	for _, product := range products {
+		item := add(product.Name, product.ModelNumber)
+		if product.Edges.Group != nil && item.ID == nil {
+			item.ID = &product.ID
+		}
+	}
+	for _, model := range models {
+		item := add(model.Name, model.DefaultModelNumber)
+		if item.TemplateID == nil {
+			item.TemplateID = &model.ID
 		}
 	}
 
+	total := len(items)
+	if preview {
+		return ClosedProductPage{Items: []ClosedProductSummary{}, HasMore: total > 0, Total: total}, nil
+	}
+	sort.SliceStable(items, func(i, j int) bool { return items[i].Name < items[j].Name })
 	const pageSize = 25
-	start := min((page-1)*pageSize, len(items))
-	end := min(start+pageSize, len(items))
-	return ClosedProductPage{Items: items[start:end], HasMore: end < len(items)}, nil
+	start := min((page-1)*pageSize, total)
+	end := min(start+pageSize, total)
+	return ClosedProductPage{Items: items[start:end], HasMore: end < total, Total: total}, nil
 }
 
 func (r *EntityRepository) ClearSelectedLocationItems(ctx context.Context, gid uuid.UUID, roots []uuid.UUID) (int, bool, error) {
