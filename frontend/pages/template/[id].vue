@@ -281,9 +281,9 @@
               <dt class="text-muted-foreground">{{ $t("components.template.form.model_number") }}</dt>
               <dd>{{ template.defaultModelNumber }}</dd>
             </div>
-            <div v-if="template.defaultModelNumber" class="mt-2 grid min-w-0 gap-1">
-              <dt class="text-muted-foreground">Code Barre</dt>
-              <dd class="min-w-0">
+            <div v-if="template.defaultModelNumber" class="flex items-center justify-between gap-3">
+              <dt class="shrink-0 text-muted-foreground">Code Barre</dt>
+              <dd class="min-w-0 text-right">
                 <ModelBarcode :reference="template.defaultModelNumber" detail />
               </dd>
             </div>

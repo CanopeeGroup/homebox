@@ -29,7 +29,6 @@
         fill="black"
       />
     </svg>
-    <p v-if="detail" class="mt-1 break-all text-center text-xs">{{ reference }}</p>
   </div>
   <span v-else-if="detail" class="text-muted-foreground">Code-barres indisponible pour cette référence.</span>
 </template>
