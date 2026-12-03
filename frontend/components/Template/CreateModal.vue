@@ -42,7 +42,7 @@
   import type { EntityTemplateCreate } from "~~/lib/api/types/data-contracts";
 
   const emit = defineEmits<{ created: [] }>();
-  const { closeDialog } = useDialog();
+  const { closeDialog, registerOpenDialogCallback } = useDialog();
 
   const loading = ref(false);
   const form = reactive({
@@ -57,6 +57,17 @@
     Object.assign(form, { name: "", defaultName: "", defaultModelNumber: "", family: "", closed: false });
     loading.value = false;
   }
+
+  onMounted(() => {
+    const unregister = registerOpenDialogCallback(DialogID.CreateTemplate, params => {
+      reset();
+      if (params?.closedProduct) {
+        const { name, modelNumber } = params.closedProduct;
+        Object.assign(form, { name, defaultName: name, defaultModelNumber: modelNumber, closed: true });
+      }
+    });
+    onUnmounted(unregister);
+  });
 
   const api = useUserApi();
 

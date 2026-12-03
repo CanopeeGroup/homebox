@@ -101,10 +101,16 @@
         .filter(template => template.defaultModelNumber?.trim())
         .map(template => [template.defaultModelNumber?.trim().toLowerCase(), template])
     );
+    const byNameWithoutReference = new Map(
+      templates.value.filter(template => !template.defaultModelNumber?.trim())
+        .map(template => [template.name.trim().toLowerCase(), template])
+    );
     return (closedProducts.value?.items ?? []).map(product => ({
       product,
       template: (product.templateId ? byId.get(product.templateId) : undefined) ??
-        byReference.get(product.modelNumber.toLowerCase()),
+        (product.modelNumber
+          ? byReference.get(product.modelNumber.trim().toLowerCase())
+          : byNameWithoutReference.get(product.name.trim().toLowerCase())),
     }));
   });
 
@@ -505,15 +511,24 @@
             @deleted="handleRefresh"
             @duplicated="handleDuplicated"
           />
-          <component
-            :is="product.templateId || product.id ? closedProductLink : 'div'"
-            v-else
-            :to="product.templateId ? `/template/${product.templateId}` : product.id ? `/item/${product.id}` : undefined"
-            class="flex min-w-0 items-baseline gap-2 rounded-lg border bg-card px-3 py-2 shadow"
-          >
-            <span class="min-w-0 truncate font-semibold">{{ product.name }}</span>
-            <span class="shrink-0 text-xs text-muted-foreground">{{ product.modelNumber }}</span>
-          </component>
+          <div v-else class="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-card px-3 py-2 shadow">
+            <component
+              :is="product.templateId || product.id ? closedProductLink : 'div'"
+              :to="product.templateId ? `/template/${product.templateId}` : product.id ? `/item/${product.id}` : undefined"
+              class="flex min-w-0 items-baseline gap-2"
+            >
+              <span class="min-w-0 truncate font-semibold">{{ product.name }}</span>
+              <span class="shrink-0 text-xs text-muted-foreground">{{ product.modelNumber }}</span>
+            </component>
+            <Button
+              v-if="!product.templateId && !templatesLoading"
+              size="sm"
+              variant="outline"
+              @click="openDialog(DialogID.CreateTemplate, { params: { closedProduct: product } })"
+            >
+              Créer le modèle
+            </Button>
+          </div>
         </template>
         <div v-if="closedPage > 1 || closedProducts.hasMore" class="flex items-center justify-center gap-3">
           <Button size="sm" variant="outline" aria-label="Page précédente" :disabled="closedPage <= 1" @click="closedPage--">

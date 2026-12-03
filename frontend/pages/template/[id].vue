@@ -56,6 +56,8 @@
   }
 
   const updating = ref(false);
+  const closedProduct = ref(false);
+  const closedFieldName = "Produit Fermé";
   const family = ref("");
   const familyOptions = ref<string[]>([]);
   const familiesLoading = ref(false);
@@ -82,6 +84,7 @@
 
   async function openUpdate() {
     if (!template.value) return;
+    closedProduct.value = template.value.fields.some(field => field.name === closedFieldName && field.textValue === "Oui");
     family.value = template.value["HB.family"]?.trim() ?? "";
     familyOptions.value = family.value ? [family.value] : [];
     Object.assign(updateData, {
@@ -102,7 +105,7 @@
       includeWarrantyFields: template.value.includeWarrantyFields,
       includePurchaseFields: template.value.includePurchaseFields,
       includeSoldFields: template.value.includeSoldFields,
-      fields: template.value.fields.map(f => ({
+      fields: template.value.fields.filter(field => field.name !== closedFieldName).map(f => ({
         id: f.id,
         name: f.name,
         type: "text" as const,
@@ -133,6 +136,15 @@
     // Prepare the data with proper format for API
     const payload = {
       ...updateData,
+      fields: [
+        ...updateData.fields.filter(field => field.name !== closedFieldName),
+        ...(closedProduct.value ? [{
+          id: template.value?.fields.find(field => field.name === closedFieldName)?.id ?? NIL_UUID,
+          name: closedFieldName,
+          type: "text" as const,
+          textValue: "Oui",
+        }] : []),
+      ],
       ...(auth.user?.isSuperuser && family.value.trim() !== (template.value?.["HB.family"] ?? "")
         ? { "HB.family": family.value.trim() }
         : {}),
@@ -182,6 +194,10 @@
             :label="$t('components.template.form.model_number')"
             :max-length="255"
           />
+          <label class="flex items-center gap-2 text-sm">
+            <input v-model="closedProduct" type="checkbox" class="accent-primary" :disabled="updating" />
+            Produit Fermé
+          </label>
           <label v-if="auth.user?.isSuperuser" class="grid gap-1 text-sm font-medium">
             Famille
             <select v-model="family" :disabled="familiesLoading || updating" class="w-full rounded-md border bg-background p-2">
