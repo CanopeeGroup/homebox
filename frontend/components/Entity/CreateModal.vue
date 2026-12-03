@@ -6,7 +6,7 @@
     <form class="flex min-w-0 flex-col gap-2" @submit.prevent="submitCreate">
       <div class="flex justify-end">
         <Button
-          :disabled="loading || initializing || (!isLocationCreation && !templateData)"
+          :disabled="loading || initializing || (!isLocationCreation && !templateData && !selectedTemplate?.closedArticle)"
           type="submit"
           class="group"
           data-entity-create-submit="true"
@@ -25,6 +25,7 @@
       <TemplateSelector
         v-if="!isLocationCreation"
         v-model="selectedTemplate"
+        include-closed-products
         dialog
         @template-selected="handleTemplateSelected"
       />
@@ -82,6 +83,7 @@
   import { AttachmentTypes } from "~~/lib/api/types/non-generated";
   import { useDialog, useDialogHotkey } from "~/components/ui/dialog-provider";
   import ItemSelector from "~/components/Item/Selector.vue";
+  import type { ProductOption } from "~/lib/templates/product-options";
   import TemplateSelector from "~/components/Template/Selector.vue";
   import LocationSelector from "~/components/Location/Selector.vue";
   import FormTextField from "~/components/Form/TextField.vue";
@@ -162,7 +164,7 @@
 
   const loading = ref(false);
   const focused = ref(false);
-  const selectedTemplate = ref<EntityTemplateSummary | null>(null);
+  const selectedTemplate = ref<ProductOption | null>(null);
   const templateData = ref<EntityTemplateOut | null>(null);
   // Tracks whether the current template was chosen explicitly by the user (vs.
   // auto-applied from an entity type's default template). User selections win.
@@ -182,7 +184,7 @@
     photos: [] as PhotoPreview[],
   });
 
-  async function handleTemplateSelected(template: EntityTemplateSummary | null) {
+  async function handleTemplateSelected(template: ProductOption | null) {
     if (!template) {
       clearTemplate();
       return;
@@ -191,12 +193,19 @@
     selectedTemplate.value = template;
     templateUserSelected.value = true;
     templateData.value = null;
+    if (template.closedArticle) {
+      form.name = template.name;
+      form.description = "";
+      form.modelNumber = template.defaultModelNumber;
+      localStorage.removeItem(LAST_TEMPLATE_KEY);
+      return;
+    }
     try {
       const { data, error } = await api.templates.get(template.id);
       if (request !== templateRequest) return;
       if (error || !data) throw new Error("Template details unavailable");
       templateData.value = data;
-      selectedTemplate.value = { id: data.id, name: data.name, description: data.description } as EntityTemplateSummary;
+      selectedTemplate.value = { ...template, name: data.name, description: data.description };
       form.name = data.defaultName || data.name;
       form.description = data.defaultDescription || "";
       if (data.defaultLocation && !form.location?.id) {
@@ -223,6 +232,7 @@
     templateUserSelected.value = false;
     showTemplateDetails.value = false;
     form.quantity = "";
+    form.modelNumber = "";
     localStorage.removeItem(LAST_TEMPLATE_KEY);
   }
 
@@ -439,7 +449,7 @@
       return;
     }
 
-    if (!selectedEntityType.value?.isLocation && !templateData.value) {
+    if (!selectedEntityType.value?.isLocation && !templateData.value && !selectedTemplate.value?.closedArticle) {
       toast.error(t("components.template.selector.select"));
       return;
     }
@@ -508,8 +518,8 @@
           name: form.name,
           quantity: form.quantity === "" ? 0 : Number(form.quantity),
           description: form.description,
-          manufacturer: form.manufacturer,
-          modelNumber: form.modelNumber,
+          manufacturer: nextTemplate?.closedArticle ? "" : form.manufacturer,
+          modelNumber: nextTemplate?.closedArticle ? nextTemplate.defaultModelNumber : form.modelNumber,
           tagIds: [],
           entityTypeId: selectedEntityType.value?.id || "",
         };
@@ -581,15 +591,16 @@
         // The relevant lists/caches are refreshed above, so navigation is not
         // required to reveal the newly created entity.
         closeDialog(DialogID.CreateEntity);
-      } else if (!isLocation && nextTemplateData) {
+      } else if (!isLocation && nextTemplate && (nextTemplateData || nextTemplate.closedArticle)) {
         // Keep the selected model/location for Shift+Create, but reset quantity.
         selectedTemplate.value = nextTemplate;
         templateData.value = nextTemplateData;
         templateUserSelected.value = true;
         form.location = nextLocation;
-        form.name = nextTemplateData.defaultName || nextTemplateData.name;
-        form.description = nextTemplateData.defaultDescription || "";
-        localStorage.setItem(LAST_TEMPLATE_KEY, nextTemplateData.id);
+        form.name = nextTemplateData?.defaultName || nextTemplate.name;
+        form.description = nextTemplateData?.defaultDescription || "";
+        form.modelNumber = nextTemplate.defaultModelNumber ?? "";
+        if (nextTemplateData) localStorage.setItem(LAST_TEMPLATE_KEY, nextTemplateData.id);
       }
     } catch (error) {
       console.error("Failed to create entity", error);

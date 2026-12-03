@@ -31,6 +31,8 @@
         <DialogHeader class="shrink-0">
           <DialogTitle>{{ $t("components.template.selector.label") }}</DialogTitle>
         </DialogHeader>
+        <p v-if="loadingClosedProducts" role="status" class="text-xs text-muted-foreground">Chargement des produits fermés…</p>
+        <p v-else-if="closedProductsError" role="alert" class="text-xs text-destructive">Impossible de charger les produits fermés.</p>
         <Command class="min-h-0 flex-1 border" :ignore-filter="true">
           <CommandInput
             v-model="search"
@@ -51,6 +53,7 @@
                 <Check :class="cn('mr-2 h-4 w-4', value?.id === template.id ? 'opacity-100' : 'opacity-0')" />
                 <div class="flex w-full min-w-0 flex-col">
                   <div class="truncate">{{ template.name }}</div>
+                  <span v-if="template.closedLabel" class="text-xs text-muted-foreground">{{ template.closedLabel }}</span>
                   <div v-if="template.defaultModelNumber" class="mt-1 truncate text-xs font-medium text-muted-foreground">
                     Référence : {{ template.defaultModelNumber }}
                   </div>
@@ -288,11 +291,12 @@
   import { DialogRoot } from "reka-ui";
   import { Popover, PopoverContent, PopoverTrigger } from "~/components/ui/popover";
   import { cn } from "~/lib/utils";
-  import type { EntityTemplateSummary } from "~~/lib/api/types/data-contracts";
+  import { mergeProductOptions, type ClosedProduct, type ProductOption } from "~/lib/templates/product-options";
   import MdiFileDocumentOutline from "~icons/mdi/file-document-outline";
 
   type Props = {
-    modelValue?: EntityTemplateSummary | null;
+    modelValue?: ProductOption | null;
+    includeClosedProducts?: boolean;
     compact?: boolean;
     dialog?: boolean;
   };
@@ -327,7 +331,7 @@
     }
   );
 
-  function selectTemplate(template: EntityTemplateSummary) {
+  function selectTemplate(template: ProductOption) {
     if (value.value?.id !== template.id) {
       value.value = template;
       emit("template-selected", template);
@@ -345,11 +349,38 @@
     open.value = false;
   }
 
+  const closedProducts = shallowRef<ClosedProduct[]>([]);
+  const loadingClosedProducts = ref(false);
+  const closedProductsError = ref(false);
+
+  async function loadClosedProducts() {
+    if (loadingClosedProducts.value) return;
+    loadingClosedProducts.value = true;
+    closedProductsError.value = false;
+    const products: ClosedProduct[] = [];
+    try {
+      for (let page = 1; ; page++) {
+        const { data, error } = await api.items.getClosedProducts(page, false);
+        if (error || !data) throw new Error("Unable to load closed products");
+        products.push(...data.items);
+        if (!data.hasMore) break;
+      }
+      closedProducts.value = products;
+    } catch {
+      closedProductsError.value = true;
+    } finally {
+      loadingClosedProducts.value = false;
+    }
+  }
+
+  const productOptions = computed<ProductOption[]>(() => props.includeClosedProducts
+    ? mergeProductOptions(templates.value ?? [], closedProducts.value)
+    : templates.value ?? []
+  );
   const TEMPLATE_PAGE_SIZE = 100;
   const allFilteredTemplates = computed(() => {
-    if (!templates.value) return [];
     return fuzzysort
-      .go(search.value, templates.value, { keys: ["name", "defaultModelNumber", "HB.family"], all: true })
+      .go(search.value, productOptions.value, { keys: ["name", "defaultModelNumber", "HB.family", "closedLabel"], all: true })
       .map(i => i.obj);
   });
   const filteredTemplates = computed(() => allFilteredTemplates.value.slice(0, visibleTemplateLimit.value));
@@ -365,6 +396,7 @@
 
   watch(open, isOpen => {
     if (!isOpen) visibleTemplateLimit.value = TEMPLATE_PAGE_SIZE;
+    else if (props.includeClosedProducts) void loadClosedProducts();
   });
 
   watch(
