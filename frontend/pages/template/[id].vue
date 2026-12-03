@@ -10,6 +10,7 @@
   import { Button } from "@/components/ui/button";
   import { Separator } from "@/components/ui/separator";
   import { DialogID } from "~/components/ui/dialog-provider/utils";
+  import ModelBarcode from "~/components/Template/ModelBarcode.vue";
   import FormTextField from "~/components/Form/TextField.vue";
   import BaseContainer from "@/components/Base/Container.vue";
   import DateTime from "~/components/global/DateTime.vue";
@@ -261,7 +262,7 @@
 
       <Separator class="my-3" />
       <div class="grid gap-4 text-sm md:grid-cols-2">
-        <div>
+        <div class="min-w-0">
           <h3 class="mb-2 font-medium">{{ $t("components.template.detail.default_values") }}</h3>
           <dl class="flex flex-col gap-1">
             <div v-if="template.defaultName" class="flex justify-between">
@@ -279,6 +280,12 @@
             <div v-if="template.defaultModelNumber" class="flex justify-between">
               <dt class="text-muted-foreground">{{ $t("components.template.form.model_number") }}</dt>
               <dd>{{ template.defaultModelNumber }}</dd>
+            </div>
+            <div v-if="template.defaultModelNumber" class="mt-2 grid min-w-0 gap-1">
+              <dt class="text-muted-foreground">Code Barre</dt>
+              <dd class="min-w-0">
+                <ModelBarcode :reference="template.defaultModelNumber" detail />
+              </dd>
             </div>
             <div v-if="template.defaultManufacturer" class="flex justify-between">
               <dt class="text-muted-foreground">{{ $t("components.template.form.manufacturer") }}</dt>
