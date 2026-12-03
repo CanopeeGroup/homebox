@@ -3105,9 +3105,9 @@ func (r *EntityRepository) FindImportProduct(ctx context.Context, gid, locationI
 }
 
 type ClosedProductSummary struct {
-	ID          uuid.UUID `json:"id"`
-	Name        string    `json:"name"`
-	ModelNumber string    `json:"modelNumber"`
+	ID          *uuid.UUID `json:"id,omitempty"`
+	Name        string     `json:"name"`
+	ModelNumber string     `json:"modelNumber"`
 }
 
 type ClosedProductPage struct {
@@ -3117,7 +3117,6 @@ type ClosedProductPage struct {
 
 func (r *EntityRepository) ListClosedProducts(ctx context.Context, gid uuid.UUID, page int, preview bool) (ClosedProductPage, error) {
 	query := r.db.Entity.Query().Where(
-		entity.HasGroupWith(group.ID(gid)),
 		entity.HasEntityTypeWith(entitytype.IsLocation(false)),
 		entity.HasFieldsWith(entityfield.Or(
 			entityfield.And(entityfield.Name("Produit Fermé"), entityfield.TextValue("Oui")),
@@ -3129,24 +3128,40 @@ func (r *EntityRepository) ListClosedProducts(ctx context.Context, gid uuid.UUID
 		return ClosedProductPage{Items: []ClosedProductSummary{}, HasMore: exists}, err
 	}
 
-	const pageSize = 25
+	// Share catalog information across collections. Only the active collection
+	// can supply a link to an inventory record.
 	products, err := query.Order(entity.ByName(), entity.ByID()).
-		Offset((page - 1) * pageSize).
-		Limit(pageSize + 1).
+		WithGroup(func(q *ent.GroupQuery) { q.Where(group.ID(gid)).Select(group.FieldID) }).
 		Select(entity.FieldID, entity.FieldName, entity.FieldModelNumber).
 		All(ctx)
 	if err != nil {
 		return ClosedProductPage{}, err
 	}
-	hasMore := len(products) > pageSize
-	if hasMore {
-		products = products[:pageSize]
-	}
+
 	items := make([]ClosedProductSummary, 0, len(products))
+	positions := make(map[string]int, len(products))
 	for _, product := range products {
-		items = append(items, ClosedProductSummary{ID: product.ID, Name: product.Name, ModelNumber: product.ModelNumber})
+		ref := strings.TrimSpace(product.ModelNumber)
+		key := "ref:" + strings.ToLower(ref)
+		if ref == "" {
+			key = "name:" + strings.ToLower(strings.TrimSpace(product.Name))
+		}
+
+		position, exists := positions[key]
+		if !exists {
+			position = len(items)
+			positions[key] = position
+			items = append(items, ClosedProductSummary{Name: product.Name, ModelNumber: ref})
+		}
+		if product.Edges.Group != nil && items[position].ID == nil {
+			items[position].ID = &product.ID
+		}
 	}
-	return ClosedProductPage{Items: items, HasMore: hasMore}, nil
+
+	const pageSize = 25
+	start := min((page-1)*pageSize, len(items))
+	end := min(start+pageSize, len(items))
+	return ClosedProductPage{Items: items[start:end], HasMore: end < len(items)}, nil
 }
 
 func (r *EntityRepository) ClearSelectedLocationItems(ctx context.Context, gid uuid.UUID, roots []uuid.UUID) (int, bool, error) {

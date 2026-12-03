@@ -76,6 +76,7 @@
   const exporting = ref(false);
   const selectedTemplateIds = ref<string[]>([]);
   const route = useRoute();
+  const closedProductLink = resolveComponent("NuxtLink");
   const closedView = computed(() => route.query.closed === "1");
   const closedPage = ref(1);
   const prefs = useViewPreferences();
@@ -437,17 +438,19 @@
     <section v-if="closedView" aria-label="Produits fermés">
       <p v-if="closedProductsStatus === 'pending'" role="status">Chargement…</p>
       <p v-else-if="closedProductsError" role="alert">Impossible de charger les produits fermés.</p>
-      <p v-else-if="!closedProducts?.items.length" class="text-muted-foreground">Aucun produit fermé dans cette collection.</p>
+      <p v-else-if="!closedProducts?.items.length" class="text-muted-foreground">Aucun produit fermé.</p>
       <div v-else class="grid gap-2">
-        <NuxtLink
+        <component
+          :is="product.id ? closedProductLink : 'div'"
           v-for="product in closedProducts.items"
-          :key="product.id"
-          :to="`/item/${product.id}`"
-          class="flex items-baseline gap-2 rounded-md border p-3 hover:border-primary"
+          :key="product.modelNumber ? `ref:${product.modelNumber}` : `name:${product.name}`"
+          :to="product.id ? `/item/${product.id}` : undefined"
+          class="flex items-baseline gap-2 rounded-md border p-3"
+          :class="product.id && 'hover:border-primary'"
         >
           <span class="font-medium">{{ product.name }}</span>
           <span class="text-xs text-muted-foreground">{{ product.modelNumber }}</span>
-        </NuxtLink>
+        </component>
         <div v-if="closedPage > 1 || closedProducts.hasMore" class="flex items-center justify-center gap-3">
           <Button size="sm" variant="outline" aria-label="Page précédente" :disabled="closedPage <= 1" @click="closedPage--">
             <MdiChevronLeft />
