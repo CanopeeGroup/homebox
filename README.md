@@ -8,6 +8,17 @@
 > Ceci est le fork personnalisé de HomeBox maintenu par **CanopeeGroup**.
 > Les différences avec le projet officiel, les instructions Docker et la stratégie de mise à jour sont détaillées dans [FORK_CHANGES.md](FORK_CHANGES.md).
 
+## Dernières mises à jour du fork
+
+| Fonction | Ce qui change |
+| --- | --- |
+| **Codes-barres des modèles** | Un code-barres Code 128 est généré à partir de `HB.model_number`. Il apparaît à côté de la référence dans la liste et à droite du libellé **Code Barre** dans la fiche. [Ajout](https://github.com/CanopeeGroup/homebox/commit/2ace3b5) · [Alignement](https://github.com/CanopeeGroup/homebox/commit/a2b46fa) |
+| **Contrôle des références à l’import** | Les références inconnues ou ambiguës ouvrent la fenêtre de correction avant toute création, même si `HB.name` est absente. La correction permet de choisir un modèle ou une référence manuelle, de renseigner la famille, de marquer le produit fermé ou d’ignorer l’article en choisissant de conserver son emplacement. [Validation](https://github.com/CanopeeGroup/homebox/commit/8a397a6) · [Articles ignorés](https://github.com/CanopeeGroup/homebox/commit/c2704f9) |
+| **Réimport de l’inventaire** | Un produit retrouvé dans le même emplacement est mis à jour. Si la référence identifie un seul produit existant et que le fichier indique un seul emplacement de destination, le produit peut être déplacé. Une famille absente du CSV est reprise du modèle correspondant. [Mise à jour](https://github.com/CanopeeGroup/homebox/commit/291186e) · [Déplacement](https://github.com/CanopeeGroup/homebox/commit/3f87d7e) · [Famille](https://github.com/CanopeeGroup/homebox/commit/7682709) |
+| **Exports CSV et Excel** | La fenêtre d’export permet de cocher une, plusieurs ou toutes les familles. Les cases sont disposées sur plusieurs colonnes selon la largeur de l’écran. [Sélection des familles](https://github.com/CanopeeGroup/homebox/commit/8ec08e9) |
+| **Outils de la collection** | Les administrateurs peuvent vider les articles ou supprimer des branches d’emplacements depuis une arborescence repliable. Cocher un parent inclut ses descendants. La suppression des emplacements retire aussi leurs articles. La remise à zéro des quantités affiche une barre de progression. [Vider les articles](https://github.com/CanopeeGroup/homebox/commit/2b4b27a) · [Supprimer les emplacements](https://github.com/CanopeeGroup/homebox/commit/e98f53b) · [Quantités](https://github.com/CanopeeGroup/homebox/commit/f30bac6) |
+| **Produits fermés** | La carte compacte est accessible lorsqu’un produit est marqué fermé. La liste est paginée et son chargement a été optimisé. Le statut **Produit Fermé** est enregistré séparément de la famille. [Affichage](https://github.com/CanopeeGroup/homebox/commit/8977169) · [Chargement](https://github.com/CanopeeGroup/homebox/commit/93dfb15) |
+
 ## Personnalisations du fork
 
 ### Installation PWA
@@ -34,9 +45,9 @@ présentées plus bas ne reflètent donc pas nécessairement cette interface per
 
 ### Modèles et recherche
 
-- Vue exclusivement en liste compacte, avec une police réduite.
-- Sélection individuelle ou de tous les modèles et suppression groupée.
-- Import et export JSON et CSV avec séparateur point-virgule.
+- Une grille présente les familles. Chaque carte ouvre la liste compacte des modèles de la famille. **Sans famille** apparaît lorsqu’au moins un modèle n’a pas de famille.
+- Les administrateurs peuvent supprimer des modèles ou des familles sélectionnés et réaffecter plusieurs modèles à une famille existante.
+- Import et export des modèles en CSV à séparateur point-virgule avec `HB.model_number`, `HB.name` et `HB.family`.
 - Les modèles sont inclus dans les résultats de recherche.
 - Les résultats d’objets utilisent désormais une pagination visible même dans la vue compacte : au-delà de 12 résultats, l’utilisateur peut naviguer entre les pages.
 - Chaque résultat d’objet affiche son emplacement sous le nom, avec le chemin hiérarchique lorsqu’il est disponible ; la légende est cliquable pour ouvrir directement l’emplacement et distinguer les objets portant le même nom.
@@ -59,24 +70,23 @@ présentées plus bas ne reflètent donc pas nécessairement cette interface per
 
 ### Import/export CSV dans Collection → Outils
 
-Le CSV compact exporté contient désormais sept colonnes (UTF-8 avec BOM, séparateur point-virgule) et prend en charge quatre niveaux d’emplacements :
+Le CSV compact exporté contient huit colonnes (UTF-8 avec BOM, séparateur point-virgule) et prend en charge quatre niveaux d’emplacements :
 
 ```csv
-Subfolder-level1;Subfolder-level2;Subfolder-level3;Subfolder-level4;HB.name;HB.model_number;HB.quantity
-A;A0110;;;;;
-A;A0110;A0110-1;;;;
-A;A0110;A0110-1;A0110-1-A;;;
-A;A0110;A0110-1;A0110-1-A;Objet exemple;REF-001;2
+Subfolder-level1;Subfolder-level2;Subfolder-level3;Subfolder-level4;HB.name;HB.model_number;HB.quantity;HB.family
+A;A0110;;;;;;
+A;A0110;A0110-1;;;;;
+A;A0110;A0110-1;A0110-1-A;;;;
+A;A0110;A0110-1;A0110-1-A;Objet exemple;REF-001;2;ACC
 ```
 
-Une ligne sans nom d’objet importe uniquement les emplacements ; une ligne avec HB.name
-crée l’objet dans le chemin indiqué, avec son numéro de modèle et sa quantité.
+Une ligne sans nom ni référence importe uniquement le chemin d’emplacement. Une ligne avec une référence est contrôlée par rapport au catalogue, même sans `HB.name`. Le nom du modèle est alors repris lorsque la référence correspond.
 Les chemins d’emplacement existants ou répétés sont réutilisés, sans distinction de casse ni des espaces en bordure.
 Les imports CSV sont sérialisés pour éviter les créations simultanées du même chemin.
 À l’export, un emplacement occupé est représenté par ses lignes d’objets : aucune ligne vide supplémentaire.
 Seuls les emplacements vides non représentés par un chemin descendant ont une ligne dédiée, une fois par chemin.
 Les objets distincts restent tous exportés, même s’ils ont des noms identiques. Les anciens CSV Homebox restent acceptés.
-Sans HB.import_ref dans ce format réduit, réimporter des lignes d’objets crée de nouveaux objets.
+Dans ce format sans `HB.import_ref`, une référence déjà présente au même emplacement permet de mettre à jour l’article lors du réimport.
 
 Le format compact prend en charge jusqu’à quatre niveaux d’emplacements. Une hiérarchie plus profonde
 est refusée explicitement afin de ne pas perdre ni modifier les relations : utiliser la sauvegarde ZIP complète.
