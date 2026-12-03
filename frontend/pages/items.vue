@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import ModelBarcode from "~/components/Template/ModelBarcode.vue";
   import { useI18n } from "vue-i18n";
   import { toast } from "@/components/ui/sonner";
   import { Input } from "~/components/ui/input";
@@ -484,7 +485,10 @@
             :to="`/template/${template.id}`"
             class="block w-full rounded-md border bg-card px-3 py-2 transition-colors hover:bg-accent"
           >
-            <p class="truncate font-medium">{{ template.name }}</p>
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <p class="min-w-0 truncate font-medium">{{ template.name }}</p>
+              <ModelBarcode v-if="template.defaultModelNumber" :reference="template.defaultModelNumber" />
+            </div>
             <p v-if="template.description" class="truncate text-sm text-muted-foreground">
               {{ template.description }}
             </p>
