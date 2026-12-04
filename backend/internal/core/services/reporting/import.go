@@ -39,13 +39,19 @@ func determineSeparator(data []byte) (rune, error) {
 
 	// Compare parsed header widths, respecting quoted separators.
 	best, width := rune(0), 0
+	var firstHeader string
 	for _, separator := range []rune{',', '\t', ';'} {
 		reader := csv.NewReader(bytes.NewReader(firstRow))
 		reader.Comma = separator
 		header, err := reader.Read()
 		if err == nil && len(header) > width {
 			best, width = separator, len(header)
+			firstHeader = strings.TrimSpace(header[0])
 		}
+	}
+	if width == 1 && firstHeader == "Subfolder-level1" {
+		// With only a root column, the header has no delimiter to detect.
+		return ';', nil
 	}
 	if width < 2 {
 		return 0, errors.New("could not determine separator")

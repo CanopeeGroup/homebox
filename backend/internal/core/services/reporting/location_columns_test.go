@@ -63,3 +63,23 @@ func TestLocationColumnsRejectHierarchyGap(t *testing.T) {
 		t.Fatal("missing Subfolder-level3 was accepted")
 	}
 }
+
+func TestRootOnlyLocationColumnWithItem(t *testing.T) {
+	var sheet IOSheet
+	err := sheet.Read(strings.NewReader("Subfolder-level1;HB.model_number;HB.quantity\nACC;REF-001;2\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := sheet.Rows[0]
+	if row.LocationOnly || len(row.Location) != 1 || row.Location[0] != "ACC" || row.ModelNumber != "REF-001" {
+		t.Fatalf("unexpected root article: %+v", row)
+	}
+}
+
+func TestLocationColumnsRejectMissingSecondLevel(t *testing.T) {
+	var sheet IOSheet
+	err := sheet.Read(strings.NewReader("Subfolder-level1;Subfolder-level3\nACC;Child\n"))
+	if err == nil || !strings.Contains(err.Error(), "Subfolder-level2") {
+		t.Fatalf("expected missing Subfolder-level2 error, got %v", err)
+	}
+}

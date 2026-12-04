@@ -135,7 +135,6 @@ func (s *IOSheet) Read(data io.Reader) error {
 		s.headers[i] = header
 	}
 	_, level1 := s.GetColumn("Subfolder-level1")
-	_, level2 := s.GetColumn("Subfolder-level2")
 
 	// Subfolder columns must form one continuous hierarchy. This makes level 4
 	// safe to import while preventing spreadsheets such as level1, level2,
@@ -153,9 +152,6 @@ func (s *IOSheet) Read(data io.Reader) error {
 	}
 
 	if highestLevel > 0 {
-		if !level1 || !level2 {
-			return fmt.Errorf("Subfolder-level1 and Subfolder-level2 must be provided together")
-		}
 		for level := 1; level <= highestLevel; level++ {
 			if _, ok := s.GetColumn(fmt.Sprintf("Subfolder-level%d", level)); !ok {
 				return fmt.Errorf("Subfolder-level%d is missing from the location hierarchy", level)

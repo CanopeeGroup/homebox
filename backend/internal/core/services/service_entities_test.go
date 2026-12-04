@@ -261,3 +261,22 @@ func TestImportCatalogCSVRequiresCorrectionsBeforeWritingWithoutNameColumn(t *te
 		return item.Name == "Empty" && item.ModelNumber == ""
 	}))
 }
+
+func TestImportCatalogCSVWithRootLocationsOnly(t *testing.T) {
+	ctx := context.Background()
+	grp, err := tRepos.Groups.GroupCreate(ctx, "csv-root-"+fk.Str(4), uuid.Nil)
+	require.NoError(t, err)
+
+	csv := "\uFEFFSubfolder-level1\r\nACC\r\nCRO\r\nACC\r\n"
+	count, err := tSvc.Entities.ImportCatalogCSV(ctx, grp.ID, strings.NewReader(csv), nil, nil)
+	require.NoError(t, err)
+	require.Equal(t, 3, count)
+
+	tree, err := tRepos.Entities.Tree(ctx, grp.ID, repo.TreeQuery{WithItems: false})
+	require.NoError(t, err)
+	require.Len(t, tree, 2)
+	require.ElementsMatch(t, []string{"ACC", "CRO"}, lo.Map(tree, func(root repo.TreeItem, _ int) string {
+		require.Empty(t, root.Children)
+		return root.Name
+	}))
+}
