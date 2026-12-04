@@ -153,3 +153,40 @@ func TestEntityTemplatesRepository_UpdateFamilyIsAtomic(t *testing.T) {
 		assert.Equal(t, original.DefaultModelNumber, model.DefaultModelNumber)
 	}
 }
+
+func TestUpdateTemplateSynchronizesInventoryNames(t *testing.T) {
+	ctx := context.Background()
+	ref := "SYNC-" + uuid.NewString()
+	oldName := "BAC BIODEGRADABLE"
+	name := "BAC BIODEGRADABLE STANDARD"
+	model, err := tRepos.EntityTemplates.Create(ctx, tGroup.ID, EntityTemplateCreate{
+		Name: oldName, DefaultName: &oldName, DefaultModelNumber: &ref,
+	})
+	require.NoError(t, err)
+
+	itemType := useItemEntityType(t)
+	locationType := useContainerEntityType(t)
+	location, err := tRepos.Entities.Create(ctx, tGroup.ID, EntityCreate{Name: "Stock", EntityTypeID: locationType.ID})
+	require.NoError(t, err)
+	item, err := tRepos.Entities.Create(ctx, tGroup.ID, EntityCreate{
+		Name: oldName, ModelNumber: ref, ParentID: location.ID, Quantity: 12, EntityTypeID: itemType.ID,
+	})
+	require.NoError(t, err)
+	unrelated, err := tRepos.Entities.Create(ctx, tGroup.ID, EntityCreate{Name: oldName, EntityTypeID: itemType.ID})
+	require.NoError(t, err)
+
+	updated, err := tRepos.EntityTemplates.Update(ctx, tGroup.ID, EntityTemplateUpdate{
+		ID: model.ID, Name: name, DefaultName: &oldName, DefaultModelNumber: &ref,
+	})
+	require.NoError(t, err)
+	require.Equal(t, name, updated.DefaultName)
+	stock, err := tRepos.Entities.GetOneByGroup(ctx, tGroup.ID, item.ID)
+	require.NoError(t, err)
+	require.Equal(t, name, stock.Name)
+	require.Equal(t, float64(12), stock.Quantity)
+	require.NotNil(t, stock.Parent)
+	require.Equal(t, location.ID, stock.Parent.ID)
+	other, err := tRepos.Entities.GetOneByGroup(ctx, tGroup.ID, unrelated.ID)
+	require.NoError(t, err)
+	require.Equal(t, oldName, other.Name)
+}

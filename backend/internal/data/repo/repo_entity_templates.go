@@ -1,16 +1,19 @@
 package repo
 
 import (
-	"strings"
 	"context"
+	"strings"
 	"time"
 
+	"entgo.io/ent/dialect/sql"
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 	"github.com/samber/lo"
 	"github.com/sysadminsmedia/homebox/backend/internal/core/services/reporting/eventbus"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entity"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entitytemplate"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entitytype"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/group"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/tag"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/templatefield"
@@ -206,37 +209,85 @@ func (r *EntityTemplatesRepository) UpdateFamily(ctx context.Context, gid uuid.U
 
 func (r *EntityTemplatesRepository) Update(ctx context.Context, gid uuid.UUID, data EntityTemplateUpdate) (EntityTemplateOut, error) {
 	if err := assertEntityInGroup(ctx, r.db.Entity, gid, data.DefaultLocationID); err != nil { return EntityTemplateOut{}, err }
-	template, err := r.db.EntityTemplate.Query().Where(entitytemplate.ID(data.ID), entitytemplate.HasGroupWith(group.ID(gid))).Only(ctx)
+	tx, err := r.db.Tx(ctx)
+	if err != nil {
+		return EntityTemplateOut{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	template, err := tx.EntityTemplate.Query().Where(entitytemplate.ID(data.ID), entitytemplate.HasGroupWith(group.ID(gid))).Only(ctx)
 	if err != nil { return EntityTemplateOut{}, err }
+	// The default item name previously followed the model title. Keep them
+	// together on a rename unless a distinct default was supplied.
+	if data.DefaultName != nil && *data.DefaultName == template.DefaultName && template.DefaultName == template.Name {
+		data.DefaultName = &data.Name
+	}
 	updateQ := template.Update().SetName(data.Name).SetDescription(data.Description).SetNotes(data.Notes).SetNillableDefaultQuantity(data.DefaultQuantity).SetDefaultInsured(data.DefaultInsured).SetNillableDefaultName(data.DefaultName).SetNillableDefaultDescription(data.DefaultDescription).SetNillableDefaultManufacturer(data.DefaultManufacturer).SetNillableDefaultModelNumber(data.DefaultModelNumber).SetDefaultLifetimeWarranty(data.DefaultLifetimeWarranty).SetNillableDefaultWarrantyDetails(data.DefaultWarrantyDetails).SetIncludeWarrantyFields(data.IncludeWarrantyFields).SetIncludePurchaseFields(data.IncludePurchaseFields).SetIncludeSoldFields(data.IncludeSoldFields)
 	if data.Family != nil {
 		updateQ.SetFamily(strings.TrimSpace(*data.Family))
 	}
 	if data.DefaultLocationID != uuid.Nil { updateQ.SetLocationID(data.DefaultLocationID) } else { updateQ.ClearLocation() }
 	if data.DefaultTagIDs != nil && len(*data.DefaultTagIDs) > 0 { updateQ.SetDefaultTagIds(*data.DefaultTagIDs) } else { updateQ.ClearDefaultTagIds() }
-	_, err = updateQ.Save(ctx)
+	updated, err := updateQ.Save(ctx)
 	if err != nil { return EntityTemplateOut{}, err }
-	existingFields, err := r.db.TemplateField.Query().Where(templatefield.HasEntityTemplateWith(entitytemplate.ID(data.ID))).All(ctx)
+	existingFields, err := tx.TemplateField.Query().Where(templatefield.HasEntityTemplateWith(entitytemplate.ID(data.ID))).All(ctx)
 	if err != nil { return EntityTemplateOut{}, err }
 	updatedFieldIDs := make(map[uuid.UUID]bool)
 	for _, field := range data.Fields {
 		if field.ID == nil || *field.ID == uuid.Nil {
-			_, err = r.db.TemplateField.Create().SetEntityTemplateID(data.ID).SetType(templatefield.Type(field.Type)).SetName(field.Name).SetTextValue(field.TextValue).Save(ctx)
+			_, err = tx.TemplateField.Create().SetEntityTemplateID(data.ID).SetType(templatefield.Type(field.Type)).SetName(field.Name).SetTextValue(field.TextValue).Save(ctx)
 			if err != nil { log.Err(err).Msg("failed to create template field"); return EntityTemplateOut{}, err }
 		} else {
 			updatedFieldIDs[*field.ID] = true
-			_, err = r.db.TemplateField.Update().Where(templatefield.ID(*field.ID), templatefield.HasEntityTemplateWith(entitytemplate.ID(data.ID))).SetType(templatefield.Type(field.Type)).SetName(field.Name).SetTextValue(field.TextValue).Save(ctx)
+			_, err = tx.TemplateField.Update().Where(templatefield.ID(*field.ID), templatefield.HasEntityTemplateWith(entitytemplate.ID(data.ID))).SetType(templatefield.Type(field.Type)).SetName(field.Name).SetTextValue(field.TextValue).Save(ctx)
 			if err != nil { log.Err(err).Msg("failed to update template field"); return EntityTemplateOut{}, err }
 		}
 	}
 	for _, field := range existingFields {
 		if !updatedFieldIDs[field.ID] {
-			err = r.db.TemplateField.DeleteOne(field).Exec(ctx)
-			if err != nil { log.Err(err).Msg("failed to delete template field") }
+			err = tx.TemplateField.DeleteOne(field).Exec(ctx)
+			if err != nil { return EntityTemplateOut{}, err }
 		}
+	}
+	if err := syncTemplateItemNames(ctx, tx, gid, template, updated); err != nil {
+		return EntityTemplateOut{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return EntityTemplateOut{}, err
 	}
 	r.publishMutationEvent(gid)
 	return r.GetOne(ctx, gid, template.ID)
+}
+
+func syncTemplateItemNames(ctx context.Context, tx *ent.Tx, gid uuid.UUID, previous, updated *ent.EntityTemplate) error {
+	ref := normalizedClosedValue(previous.DefaultModelNumber)
+	if ref == "" {
+		return nil
+	}
+	// The catalog is shared, so the reference must identify this model uniquely.
+	ambiguous, err := tx.EntityTemplate.Query().Where(
+		entitytemplate.IDNEQ(updated.ID),
+		func(s *sql.Selector) {
+			s.Where(normalizedClosedField(s, entitytemplate.FieldDefaultModelNumber, ref))
+		},
+	).Exist(ctx)
+	if err != nil || ambiguous {
+		return err
+	}
+
+	name := updated.DefaultName
+	if strings.TrimSpace(name) == "" {
+		name = updated.Name
+	}
+	_, err = tx.Entity.Update().Where(
+		entity.HasGroupWith(group.ID(gid)),
+		entity.HasEntityTypeWith(entitytype.IsLocation(false)),
+		entity.NameNEQ(name),
+		func(s *sql.Selector) {
+			s.Where(normalizedClosedField(s, entity.FieldModelNumber, ref))
+		},
+	).SetName(name).Save(ctx)
+	return err
 }
 
 func (r *EntityTemplatesRepository) Delete(ctx context.Context, gid uuid.UUID, id uuid.UUID) error {
