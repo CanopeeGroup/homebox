@@ -123,7 +123,7 @@
 
     <BaseCard v-if="!requestPending" class="overflow-visible">
       <template #title>{{ $t("locations.update_location") }}</template>
-      <div class="grid items-start gap-4 border-t px-5 py-5 md:grid-cols-2">
+      <div class="grid gap-4 border-t px-5 py-5">
         <LocationSelector v-model="parent" class="min-w-0 !gap-1.5" :current-location="item" />
         <FormTextField
           v-model="item.name"
