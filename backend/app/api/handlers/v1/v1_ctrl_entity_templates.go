@@ -130,6 +130,9 @@ func (ctrl *V1Controller) HandleEntityTemplatesUpdate() errchain.HandlerFunc {
 			}
 		}
 		body.ID = ID
+		if auth.User != nil && auth.User.IsSuperuser {
+			return ctrl.repo.EntityTemplates.UpdateShared(r.Context(), auth.GID, body)
+		}
 		return ctrl.repo.EntityTemplates.Update(r.Context(), auth.GID, body)
 	}
 

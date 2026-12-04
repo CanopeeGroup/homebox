@@ -156,7 +156,7 @@
       const { error, data, status } = await api.templates.update(templateId.value, payload);
       if (error) {
         if (status === 404) {
-          toast.error("Ce modèle ou son emplacement par défaut est introuvable dans la collection active. Vérifie la collection du modèle.");
+          toast.error("Modèle introuvable ou inaccessible avec tes droits dans cette collection.");
         } else if (status === 403) {
           toast.error("Tes droits ne permettent pas cette modification.");
         } else if (status === 400 || status === 422) {

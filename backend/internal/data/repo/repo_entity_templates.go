@@ -163,8 +163,8 @@ func (r *EntityTemplatesRepository) GetAll(ctx context.Context, gid uuid.UUID) (
 	return lo.Map(templates, func(template *ent.EntityTemplate, _ int) EntityTemplateSummary { return mapEntityTemplateSummary(template) }), nil
 }
 
-// GetOne permits using a template from any collection. Update and Delete remain
-// collection-scoped, so only the collection of origin can modify the template.
+// GetOne permits using a template from any collection. Shared writes require
+// explicit authorization from the caller.
 func (r *EntityTemplatesRepository) GetOne(ctx context.Context, gid uuid.UUID, id uuid.UUID) (EntityTemplateOut, error) {
 	_ = gid
 	template, err := r.db.EntityTemplate.Query().Where(entitytemplate.ID(id)).WithFields().WithLocation().Only(ctx)
@@ -210,15 +210,38 @@ func (r *EntityTemplatesRepository) UpdateFamily(ctx context.Context, gid uuid.U
 }
 
 func (r *EntityTemplatesRepository) Update(ctx context.Context, gid uuid.UUID, data EntityTemplateUpdate) (EntityTemplateOut, error) {
-	if err := assertEntityInGroup(ctx, r.db.Entity, gid, data.DefaultLocationID); err != nil { return EntityTemplateOut{}, err }
+	return r.update(ctx, gid, data, false)
+}
+
+// UpdateShared edits the global catalog from another collection. The API
+// authorizes this operation for administrators before calling the repository.
+func (r *EntityTemplatesRepository) UpdateShared(ctx context.Context, gid uuid.UUID, data EntityTemplateUpdate) (EntityTemplateOut, error) {
+	return r.update(ctx, gid, data, true)
+}
+
+func (r *EntityTemplatesRepository) update(ctx context.Context, gid uuid.UUID, data EntityTemplateUpdate, allowShared bool) (EntityTemplateOut, error) {
 	tx, err := r.db.Tx(ctx)
 	if err != nil {
 		return EntityTemplateOut{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	template, err := tx.EntityTemplate.Query().Where(entitytemplate.ID(data.ID), entitytemplate.HasGroupWith(group.ID(gid))).Only(ctx)
-	if err != nil { return EntityTemplateOut{}, err }
+	query := tx.EntityTemplate.Query().Where(entitytemplate.ID(data.ID))
+	if allowShared {
+		query.WithGroup()
+	} else {
+		query.Where(entitytemplate.HasGroupWith(group.ID(gid)))
+	}
+	template, err := query.Only(ctx)
+	if err != nil {
+		return EntityTemplateOut{}, err
+	}
+	editCollectionDefaults := !allowShared || (template.Edges.Group != nil && template.Edges.Group.ID == gid)
+	if editCollectionDefaults {
+		if err := assertEntityInGroup(ctx, tx.Entity, gid, data.DefaultLocationID); err != nil {
+			return EntityTemplateOut{}, err
+		}
+	}
 	// The default item name previously followed the model title. Keep them
 	// together on a rename unless a distinct default was supplied.
 	if data.DefaultName != nil && *data.DefaultName == template.DefaultName && template.DefaultName == template.Name {
@@ -228,8 +251,18 @@ func (r *EntityTemplatesRepository) Update(ctx context.Context, gid uuid.UUID, d
 	if data.Family != nil {
 		updateQ.SetFamily(strings.TrimSpace(*data.Family))
 	}
-	if data.DefaultLocationID != uuid.Nil { updateQ.SetLocationID(data.DefaultLocationID) } else { updateQ.ClearLocation() }
-	if data.DefaultTagIDs != nil && len(*data.DefaultTagIDs) > 0 { updateQ.SetDefaultTagIds(*data.DefaultTagIDs) } else { updateQ.ClearDefaultTagIds() }
+	if editCollectionDefaults {
+		if data.DefaultLocationID != uuid.Nil {
+			updateQ.SetLocationID(data.DefaultLocationID)
+		} else {
+			updateQ.ClearLocation()
+		}
+		if data.DefaultTagIDs != nil && len(*data.DefaultTagIDs) > 0 {
+			updateQ.SetDefaultTagIds(*data.DefaultTagIDs)
+		} else {
+			updateQ.ClearDefaultTagIds()
+		}
+	}
 	updated, err := updateQ.Save(ctx)
 	if err != nil { return EntityTemplateOut{}, err }
 	existingFields, err := tx.TemplateField.Query().Where(templatefield.HasEntityTemplateWith(entitytemplate.ID(data.ID))).All(ctx)

@@ -190,3 +190,39 @@ func TestUpdateTemplateSynchronizesInventoryNames(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, oldName, other.Name)
 }
+
+func TestUpdateTemplateFromAnotherCollection(t *testing.T) {
+	ctx := context.Background()
+	other, err := tRepos.Groups.GroupCreate(ctx, "HELIOS-"+uuid.NewString(), uuid.Nil)
+	require.NoError(t, err)
+	id := useContainerEntityType(t).ID
+	location, err := tRepos.Entities.Create(ctx, tGroup.ID, EntityCreate{Name: "Default", EntityTypeID: id})
+	require.NoError(t, err)
+	ref := "SHARED-" + uuid.NewString()
+	model, err := tRepos.EntityTemplates.Create(ctx, tGroup.ID, EntityTemplateCreate{
+		Name: "Original", DefaultLocationID: location.ID, DefaultModelNumber: &ref,
+	})
+	require.NoError(t, err)
+
+	itemType, err := tRepos.EntityTypes.GetDefault(ctx, other.ID, false)
+	require.NoError(t, err)
+	item, err := tRepos.Entities.Create(ctx, other.ID, EntityCreate{
+		Name: "Original", ModelNumber: ref, EntityTypeID: itemType.ID,
+	})
+	require.NoError(t, err)
+
+	request := EntityTemplateUpdate{
+		ID: model.ID, Name: "Renamed", DefaultLocationID: location.ID, DefaultModelNumber: &ref,
+	}
+	_, err = tRepos.EntityTemplates.Update(ctx, other.ID, request)
+	require.Error(t, err)
+
+	updated, err := tRepos.EntityTemplates.UpdateShared(ctx, other.ID, request)
+	require.NoError(t, err)
+	require.Equal(t, "Renamed", updated.Name)
+	require.NotNil(t, updated.DefaultLocation)
+	require.Equal(t, location.ID, updated.DefaultLocation.ID)
+	updatedItem, err := tRepos.Entities.GetOneByGroup(ctx, other.ID, item.ID)
+	require.NoError(t, err)
+	require.Equal(t, "Renamed", updatedItem.Name)
+}
