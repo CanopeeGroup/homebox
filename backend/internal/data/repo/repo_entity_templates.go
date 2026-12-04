@@ -2,6 +2,8 @@ package repo
 
 import (
 	"context"
+	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -279,15 +281,29 @@ func syncTemplateItemNames(ctx context.Context, tx *ent.Tx, gid uuid.UUID, previ
 	if strings.TrimSpace(name) == "" {
 		name = updated.Name
 	}
-	_, err = tx.Entity.Update().Where(
+	ids, err := tx.Entity.Query().Where(
 		entity.HasGroupWith(group.ID(gid)),
 		entity.HasEntityTypeWith(entitytype.IsLocation(false)),
 		entity.NameNEQ(name),
 		func(s *sql.Selector) {
 			s.Where(normalizedClosedField(s, entity.FieldModelNumber, ref))
 		},
-	).SetName(name).Save(ctx)
-	return err
+	).IDs(ctx)
+	if err != nil {
+		return fmt.Errorf("find inventory items for model %s: %w", updated.ID, err)
+	}
+
+	// Update by ID in batches to stay within SQLite's bound-parameter limit.
+	for batch := range slices.Chunk(ids, 500) {
+		_, err := tx.Entity.Update().Where(
+			entity.IDIn(batch...),
+			entity.HasGroupWith(group.ID(gid)),
+		).SetName(name).Save(ctx)
+		if err != nil {
+			return fmt.Errorf("synchronize inventory names for model %s: %w", updated.ID, err)
+		}
+	}
+	return nil
 }
 
 func (r *EntityTemplatesRepository) Delete(ctx context.Context, gid uuid.UUID, id uuid.UUID) error {

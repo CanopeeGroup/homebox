@@ -131,6 +131,7 @@
   }
 
   async function update() {
+    if (updating.value) return;
     updating.value = true;
 
     // Prepare the data with proper format for API
@@ -151,17 +152,29 @@
       defaultLocationId: updateData.defaultLocation?.id ?? null,
     };
 
-    const { error, data } = await api.templates.update(templateId.value, payload);
-    if (error) {
-      updating.value = false;
+    try {
+      const { error, data, status } = await api.templates.update(templateId.value, payload);
+      if (error) {
+        if (status === 404) {
+          toast.error("Ce modèle ou son emplacement par défaut est introuvable dans la collection active. Vérifie la collection du modèle.");
+        } else if (status === 403) {
+          toast.error("Tes droits ne permettent pas cette modification.");
+        } else if (status === 400 || status === 422) {
+          toast.error("Enregistrement refusé. Vérifie le nom, la référence et les autres champs du modèle.");
+        } else {
+          toast.error(`${t("components.template.toast.update_failed")} (HTTP ${status})`);
+        }
+        return;
+      }
+      toast.success(t("components.template.toast.updated"));
+      template.value = data;
+      closeDialog(DialogID.UpdateTemplate);
+      refresh();
+    } catch {
       toast.error(t("components.template.toast.update_failed"));
-      return;
+    } finally {
+      updating.value = false;
     }
-    toast.success(t("components.template.toast.updated"));
-    template.value = data;
-    closeDialog(DialogID.UpdateTemplate);
-    updating.value = false;
-    refresh();
   }
 
   const NIL_UUID = "00000000-0000-0000-0000-000000000000";
