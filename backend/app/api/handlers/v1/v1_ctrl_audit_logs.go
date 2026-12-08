@@ -1,13 +1,18 @@
 package v1
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 
+	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 	"github.com/hay-kot/httpkit/errchain"
 	"github.com/hay-kot/httpkit/server"
+	"github.com/rs/zerolog/log"
 	"github.com/sysadminsmedia/homebox/backend/internal/core/services"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/repo"
+	"github.com/sysadminsmedia/homebox/backend/internal/sys/validate"
 )
 
 type AuditLogPage struct {
@@ -42,5 +47,32 @@ func (ctrl *V1Controller) HandleAuditLogsGetAll() errchain.HandlerFunc {
 		return server.JSON(w, http.StatusOK, AuditLogPage{
 			Items: entries, Page: page, PageSize: pageSize, Total: total, TotalPages: totalPages,
 		})
+	}
+}
+
+func (ctrl *V1Controller) HandleAuditLogsClear() errchain.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		if ctrl.isDemo {
+			return validate.NewRequestError(errors.New("clearing the activity log is not allowed in demo mode"), http.StatusForbidden)
+		}
+		groupID, err := uuid.Parse(chi.URLParam(r, "groupId"))
+		if err != nil || groupID == uuid.Nil {
+			return validate.NewRequestError(errors.New("invalid collection ID"), http.StatusBadRequest)
+		}
+		if _, err := ctrl.repo.Groups.GroupByID(r.Context(), groupID); err != nil {
+			return err
+		}
+
+		completed, err := ctrl.repo.AuditLogs.Clear(r.Context(), groupID)
+		if err != nil {
+			return err
+		}
+		auth := services.NewContext(r.Context())
+		log.Info().Str("collection_id", groupID.String()).Str("user_id", auth.UID.String()).
+			Int64("deleted_entries", completed).Msg("activity log cleared")
+
+		return server.JSON(w, http.StatusOK, struct {
+			Completed int64 `json:"completed"`
+		}{Completed: completed})
 	}
 }

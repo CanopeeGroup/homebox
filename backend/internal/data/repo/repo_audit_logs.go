@@ -77,3 +77,19 @@ func (r *AuditLogRepository) GetPage(ctx context.Context, groupID uuid.UUID, lim
 	}
 	return entries, rows.Err()
 }
+
+// Clear deletes the journal entries belonging to one collection.
+func (r *AuditLogRepository) Clear(ctx context.Context, groupID uuid.UUID) (int64, error) {
+	if groupID == uuid.Nil {
+		return 0, fmt.Errorf("a collection ID is required to clear its audit log")
+	}
+	query := `DELETE FROM audit_logs WHERE group_id = ?`
+	if r.postgres {
+		query = `DELETE FROM audit_logs WHERE group_id = $1`
+	}
+	result, err := r.db.Sql().ExecContext(ctx, query, groupID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}

@@ -144,12 +144,11 @@ func (a *app) mountRoutes(r *chi.Mux, chain *errchain.ErrChain, repos *repo.AllR
 			a.mwGroupOwner,
 			a.mwAudit,
 		}
-		adminMW := []errchain.Middleware{
-			a.mwAuthToken,
-			a.mwTenant,
-			a.mwSuperuser,
-			a.mwAudit,
-		}
+		adminAccessMW := []errchain.Middleware{a.mwAuthToken, a.mwTenant, a.mwSuperuser}
+		adminMW := append(adminAccessMW, a.mwAudit)
+
+		// Record purges in the server log so clearing a journal leaves it empty.
+		r.Delete("/admin/collections/{groupId}/audit-logs", chain.ToHandlerFunc(v1Ctrl.HandleAuditLogsClear(), adminAccessMW...))
 
 		r.Get("/ws/events", chain.ToHandlerFunc(v1Ctrl.HandleCacheWS(), userMW...))
 		r.Get("/audit-logs", chain.ToHandlerFunc(v1Ctrl.HandleAuditLogsGetAll(), userMW...))

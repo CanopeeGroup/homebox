@@ -25,6 +25,57 @@
   const ownedCollectionId = ref<string | null>(null);
   const error = ref<string | null>(null);
 
+  const journalCollections = ref<CollectionSummary[]>([]);
+  const journalCollectionId = ref("");
+  const loadingJournalCollections = ref(false);
+  const journalCollectionsError = ref(false);
+  const clearingJournal = ref(false);
+
+  async function loadJournalCollections() {
+    loadingJournalCollections.value = true;
+    journalCollectionsError.value = false;
+    try {
+      const result = await api.user.listAdminCollections();
+      if (result.error) {
+        journalCollectionsError.value = true;
+        return;
+      }
+      journalCollections.value = result.data;
+      if (!journalCollections.value.some(collection => collection.id === journalCollectionId.value)) {
+        journalCollectionId.value = "";
+      }
+    } catch {
+      journalCollectionsError.value = true;
+    } finally {
+      loadingJournalCollections.value = false;
+    }
+  }
+
+  watch(() => auth.user?.isSuperuser, isAdmin => {
+    if (isAdmin) void loadJournalCollections();
+  }, { immediate: true });
+
+  async function clearJournal() {
+    const collection = journalCollections.value.find(entry => entry.id === journalCollectionId.value);
+    if (!collection || !auth.user?.isSuperuser || clearingJournal.value) return;
+
+    clearingJournal.value = true;
+    try {
+      const { isCanceled } = await confirm.open(`Vider définitivement le journal d’activité de la collection « ${collection.name} » ?`);
+      if (isCanceled) return;
+      const result = await api.auditLogs.clearCollection(collection.id);
+      if (result.error) {
+        toast.error("Impossible de vider le journal d’activité.");
+        return;
+      }
+      toast.success(`Journal de « ${collection.name} » vidé. Entrées supprimées : ${result.data.completed}.`);
+    } catch {
+      toast.error("Impossible de vider le journal d’activité.");
+    } finally {
+      clearingJournal.value = false;
+    }
+  }
+
   const group = ref<Group | null>(null);
   const name = ref("");
 
@@ -156,6 +207,35 @@
             <span>{{ $t("profile.update_group") }}</span>
           </Button>
         </div>
+      </div>
+
+      <div v-if="auth.user?.isSuperuser" class="mt-4 space-y-3 rounded-md border bg-card p-4">
+        <label for="journal-collection" class="block font-medium">Nettoyer journal d’activité</label>
+        <div class="flex flex-wrap items-center gap-3">
+          <select
+            id="journal-collection"
+            v-model="journalCollectionId"
+            class="h-10 w-full rounded-md border bg-background px-3 text-sm sm:w-auto"
+            :disabled="clearingJournal || loadingJournalCollections || journalCollectionsError"
+          >
+            <option value="" disabled>Choisir une collection</option>
+            <option v-for="collection in journalCollections" :key="collection.id" :value="collection.id">
+              {{ collection.name }}
+            </option>
+          </select>
+          <Button
+            variant="destructive"
+            size="sm"
+            :disabled="!journalCollectionId || clearingJournal || loadingJournalCollections || journalCollectionsError"
+            @click="clearJournal"
+          >
+            <MdiLoading v-if="clearingJournal" class="mr-2 inline-block animate-spin" />
+            Vider le journal
+          </Button>
+        </div>
+        <p v-if="journalCollectionsError" role="alert" class="text-sm text-destructive">
+          Impossible de charger la liste des collections.
+        </p>
       </div>
 
       <div
