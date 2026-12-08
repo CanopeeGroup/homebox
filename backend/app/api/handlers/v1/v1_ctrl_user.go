@@ -46,8 +46,15 @@ func (ctrl *V1Controller) HandleAdminUsersCreate() errchain.HandlerFunc {
 		}
 		ctx := services.NewContext(r.Context())
 		created, err := ctrl.svc.User.AdminCreateUser(r.Context(), ctx.GID, data)
-		if err != nil {
+		switch {
+		case errors.Is(err, services.ErrAdminUserEmailInUse):
+			return validate.NewRequestError(err, http.StatusConflict)
+		case errors.Is(err, services.ErrAdminUserIdentity), errors.Is(err, services.ErrAdminUserCollection):
 			return validate.NewRequestError(err, http.StatusBadRequest)
+		case errors.Is(err, services.ErrorPasswordTooShort):
+			return validate.NewRequestError(errors.New("admin_user_password_too_short"), http.StatusBadRequest)
+		case err != nil:
+			return err
 		}
 		return server.JSON(w, http.StatusCreated, created)
 	}

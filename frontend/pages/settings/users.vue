@@ -44,18 +44,34 @@
   });
 
   const createUser = async () => {
+    if (loading.value) return;
     loading.value = true;
-    const result = await api.user.createAdminUser({ ...form });
-    loading.value = false;
-    if (result.error) return toast.error(t("users.save_failed"));
-    Object.assign(form, {
-      name: "",
-      email: "",
-      password: "",
-      isSuperuser: false,
-    });
-    toast.success(t("users.created"));
-    await load();
+    try {
+      const result = await api.user.createAdminUser({
+        ...form,
+        name: form.name.trim(),
+        email: form.email.trim(),
+      });
+      if (result.error) {
+        const code = (result.data as unknown as { error?: string } | null)?.error;
+        const messages = new Map([
+          ["admin_user_email_in_use", "users.email_in_use"],
+          ["admin_user_invalid_identity", "users.invalid_identity"],
+          ["admin_user_invalid_collection", "users.invalid_collection"],
+          ["admin_user_password_too_short", "users.password_too_short"],
+        ]);
+        const message = messages.get(code ?? "");
+        toast.error(message ? t(message) : `${t("users.save_failed")} (HTTP ${result.status})`);
+        return;
+      }
+      Object.assign(form, { name: "", email: "", password: "", isSuperuser: false });
+      toast.success(t("users.created"));
+      await load();
+    } catch {
+      toast.error(t("users.save_failed"));
+    } finally {
+      loading.value = false;
+    }
   };
 
   const saveUser = async (user: UserOut & { password: string }) => {
@@ -92,11 +108,11 @@
     <form class="mb-6 grid gap-3 rounded-md border bg-card p-4 md:grid-cols-6" @submit.prevent="createUser">
       <div>
         <Label>{{ $t("users.name") }}</Label
-        ><Input v-model="form.name" required />
+        ><Input v-model="form.name" maxlength="255" required />
       </div>
       <div>
         <Label>{{ $t("users.email") }}</Label
-        ><Input v-model="form.email" type="email" required />
+        ><Input v-model="form.email" type="email" maxlength="255" required />
       </div>
       <div>
         <Label>{{ $t("users.password") }}</Label

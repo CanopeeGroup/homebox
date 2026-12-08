@@ -20,6 +20,10 @@ import (
 )
 
 var (
+	ErrAdminUserEmailInUse = errors.New("admin_user_email_in_use")
+	ErrAdminUserIdentity = errors.New("admin_user_invalid_identity")
+	ErrAdminUserCollection = errors.New("admin_user_invalid_collection")
+
 	oneWeek = time.Hour * 24 * 7
 	// defaultAPIKeyTTL bounds the lifetime of an API key created without an
 	// explicit expiry. A password change revokes sessions but deliberately
@@ -344,25 +348,43 @@ func (svc *UserService) AdminCreateUser(ctx context.Context, groupID uuid.UUID, 
 	if data.DefaultGroupID != nil {
 		groupID = *data.DefaultGroupID
 	}
+	if groupID == uuid.Nil {
+		return repo.UserOut{}, ErrAdminUserCollection
+	}
 	if err := svc.validateDefaultCollection(ctx, groupID); err != nil {
+		if ent.IsNotFound(err) {
+			return repo.UserOut{}, ErrAdminUserCollection
+		}
 		return repo.UserOut{}, err
 	}
 	data.Name = strings.TrimSpace(data.Name)
 	data.Email = strings.TrimSpace(data.Email)
-	if data.Name == "" || data.Email == "" {
-		return repo.UserOut{}, errors.New("name and email are required")
+	if data.Name == "" || data.Email == "" || len(data.Name) > 255 || len(data.Email) > 255 {
+		return repo.UserOut{}, ErrAdminUserIdentity
 	}
 	if len(data.Password) < PasswordMinLength {
 		return repo.UserOut{}, ErrorPasswordTooShort
+	}
+	_, err := svc.repos.Users.GetOneEmailNoEdges(ctx, data.Email)
+	if err == nil {
+		return repo.UserOut{}, ErrAdminUserEmailInUse
+	}
+	if !ent.IsNotFound(err) {
+		return repo.UserOut{}, err
 	}
 	hashed, err := hasher.HashPasswordCtx(ctx, data.Password)
 	if err != nil {
 		return repo.UserOut{}, err
 	}
-	return svc.repos.Users.Create(ctx, repo.UserCreate{
+	created, err := svc.repos.Users.Create(ctx, repo.UserCreate{
 		Name: data.Name, Email: data.Email, Password: &hashed,
 		IsSuperuser: data.IsSuperuser, DefaultGroupID: groupID, IsOwner: false,
 	})
+	// The unique index also covers simultaneous requests using the same address.
+	if ent.IsConstraintError(err) && svc.ExistsByEmail(ctx, data.Email) {
+		return repo.UserOut{}, ErrAdminUserEmailInUse
+	}
+	return created, err
 }
 
 func (svc *UserService) AdminUpdateUser(ctx context.Context, id uuid.UUID, data repo.AdminUserUpdate) (repo.UserOut, error) {

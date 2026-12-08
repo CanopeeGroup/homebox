@@ -863,6 +863,10 @@
         "password": "Password",
         "password_unchanged": "New password (optional)",
         "save": "Save",
+        "email_in_use": "This email address is already used by a Homebox account, regardless of its collection.",
+        "invalid_identity": "Enter a name and email address of no more than 255 characters.",
+        "invalid_collection": "Select an existing default collection.",
+        "password_too_short": "The password must contain at least 6 characters.",
         "save_failed": "Could not save user",
         "saved": "User updated",
         "title": "Users"

@@ -811,6 +811,10 @@
         "password": "Mot de passe",
         "password_unchanged": "Nouveau mot de passe (facultatif)",
         "save": "Enregistrer",
+        "email_in_use": "Cette adresse e-mail est déjà utilisée par un compte Homebox, quelle que soit sa collection.",
+        "invalid_identity": "Renseigne un nom et une adresse e-mail de 255 caractères maximum.",
+        "invalid_collection": "Choisis une collection par défaut existante.",
+        "password_too_short": "Le mot de passe doit comporter au moins 6 caractères.",
         "save_failed": "Impossible d’enregistrer l’utilisateur",
         "saved": "Utilisateur modifié",
         "title": "Utilisateurs"
