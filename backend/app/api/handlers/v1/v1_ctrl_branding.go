@@ -1,13 +1,12 @@
 package v1
 
 import (
+	"bytes"
 	"encoding/base64"
 	"errors"
-	"bytes"
 	"image"
+	"image/color"
 	"image/png"
-	"golang.org/x/image/draw"
-	_ "golang.org/x/image/webp"
 	"net/http"
 	"strings"
 	"unicode/utf8"
@@ -15,6 +14,8 @@ import (
 	"github.com/hay-kot/httpkit/errchain"
 	"github.com/hay-kot/httpkit/server"
 	"github.com/sysadminsmedia/homebox/backend/internal/sys/validate"
+	"golang.org/x/image/draw"
+	_ "golang.org/x/image/webp"
 )
 
 type publicBranding struct {
@@ -114,7 +115,7 @@ func (ctrl *V1Controller) HandleBrandingUpdate() errchain.HandlerFunc {
 	}
 }
 
-func (ctrl *V1Controller) HandleBrandingIcon(size int) errchain.HandlerFunc {
+func (ctrl *V1Controller) HandleBrandingIcon(size int, maskable bool) errchain.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) error {
 		w.Header().Set("Cache-Control", "no-store")
 		fallback := func() error {
@@ -145,13 +146,20 @@ func (ctrl *V1Controller) HandleBrandingIcon(size int) errchain.HandlerFunc {
 		if err != nil {
 			return fallback()
 		}
-		width, height := size, size
+		inner := size
+		if maskable {
+			inner = size * 55 / 100
+		}
+		width, height := inner, inner
 		if cfg.Width > cfg.Height {
-			height = max(1, size*cfg.Height/cfg.Width)
+			height = max(1, inner*cfg.Height/cfg.Width)
 		} else {
-			width = max(1, size*cfg.Width/cfg.Height)
+			width = max(1, inner*cfg.Width/cfg.Height)
 		}
 		dst := image.NewNRGBA(image.Rect(0, 0, size, size))
+		if maskable {
+			draw.Draw(dst, dst.Bounds(), image.NewUniform(color.White), image.Point{}, draw.Src)
+		}
 		x, y := (size-width)/2, (size-height)/2
 		draw.CatmullRom.Scale(dst, image.Rect(x, y, x+width, y+height), src, src.Bounds(), draw.Over, nil)
 		var out bytes.Buffer

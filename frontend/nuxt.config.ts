@@ -51,7 +51,7 @@ export default defineNuxtConfig({
 
   app: {
     head: {
-      script: [{ src: "/set-theme.js" }],
+      script: [{ src: "/set-theme.js" }, { src: "/pwa-install.js" }],
       meta: [
         { name: "theme-color", content: "#5b7f67" },
         { name: "apple-mobile-web-app-capable", content: "yes" },
@@ -97,7 +97,8 @@ export default defineNuxtConfig({
       display: "standalone",
       background_color: "#ffffff",
       theme_color: "#5b7f67",
-      start_url: "/locations",
+      start_url: "/",
+      prefer_related_applications: false,
       icons: [
         {
           src: "/api/v1/branding/icon-192.png",
@@ -110,7 +111,7 @@ export default defineNuxtConfig({
           type: "image/png",
         },
         {
-          src: "pwa-512x512.png",
+          src: "/api/v1/branding/icon-maskable.png",
           sizes: "512x512",
           type: "image/png",
           purpose: "maskable",

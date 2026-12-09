@@ -44,7 +44,8 @@
     userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
   };
 
-  const installPrompt = shallowRef<InstallPrompt | null>(null);
+  const promptWindow = window as Window & { __homeboxInstallPrompt?: InstallPrompt | null };
+  const installPrompt = shallowRef<InstallPrompt | null>(promptWindow.__homeboxInstallPrompt ?? null);
   const displayMode = window.matchMedia("(display-mode: standalone)");
   const installed = ref(displayMode.matches);
   const syncDisplayMode = () => {
@@ -71,6 +72,7 @@
     const event = installPrompt.value;
     if (!event) return;
     installPrompt.value = null;
+    promptWindow.__homeboxInstallPrompt = null;
     try {
       await event.prompt();
       await event.userChoice;
