@@ -11,6 +11,14 @@
       <Meta name="theme-color" content="#5b7f67" />
       <Link rel="manifest" href="/manifest.webmanifest" />
       <NuxtPage />
+      <button
+        v-if="installPrompt && !installed"
+        type="button"
+        class="fixed bottom-4 right-4 z-40 rounded-lg bg-primary px-4 py-3 text-sm font-medium text-primary-foreground shadow-lg"
+        @click="installPwa"
+      >
+        Installer l’application
+      </button>
     </NuxtLayout>
   </DialogProvider>
 </template>
@@ -30,6 +38,46 @@
     return { titleTemplate: (pageTitle?: string) => (pageTitle ? `${appTitle} | ${pageTitle}` : appTitle) };
   });
   onMounted(() => void load());
+
+  type InstallPrompt = Event & {
+    prompt: () => Promise<unknown>;
+    userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
+  };
+
+  const installPrompt = shallowRef<InstallPrompt | null>(null);
+  const displayMode = window.matchMedia("(display-mode: standalone)");
+  const installed = ref(displayMode.matches);
+  const syncDisplayMode = () => {
+    installed.value = displayMode.matches;
+  };
+  const captureInstallPrompt = (event: Event) => {
+    event.preventDefault();
+    installPrompt.value = event as InstallPrompt;
+  };
+  const onAppInstalled = () => {
+    installed.value = true;
+    installPrompt.value = null;
+  };
+  window.addEventListener("beforeinstallprompt", captureInstallPrompt);
+  window.addEventListener("appinstalled", onAppInstalled);
+  displayMode.addEventListener("change", syncDisplayMode);
+  onUnmounted(() => {
+    window.removeEventListener("beforeinstallprompt", captureInstallPrompt);
+    window.removeEventListener("appinstalled", onAppInstalled);
+    displayMode.removeEventListener("change", syncDisplayMode);
+  });
+
+  async function installPwa() {
+    const event = installPrompt.value;
+    if (!event) return;
+    installPrompt.value = null;
+    try {
+      await event.prompt();
+      await event.userChoice;
+    } catch (error) {
+      console.warn("PWA installation prompt unavailable", error);
+    }
+  }
 
   useViewPreferencesSync();
 </script>
