@@ -58,7 +58,7 @@ export default defineNuxtConfig({
         { name: "apple-mobile-web-app-title", content: "Homebox" },
         { name: "apple-mobile-web-app-status-bar-style", content: "default" },
       ],
-      link: [{ rel: "apple-touch-icon", href: "/pwa-192x192.png" }],
+      link: [{ rel: "apple-touch-icon", href: "/api/v1/branding/icon-192.png" }],
     },
   },
 
@@ -100,12 +100,12 @@ export default defineNuxtConfig({
       start_url: "/locations",
       icons: [
         {
-          src: "pwa-192x192.png",
+          src: "/api/v1/branding/icon-192.png",
           sizes: "192x192",
           type: "image/png",
         },
         {
-          src: "pwa-512x512.png",
+          src: "/api/v1/branding/icon-512.png",
           sizes: "512x512",
           type: "image/png",
         },
@@ -113,7 +113,7 @@ export default defineNuxtConfig({
           src: "pwa-512x512.png",
           sizes: "512x512",
           type: "image/png",
-          purpose: "any maskable",
+          purpose: "maskable",
         },
       ],
     },

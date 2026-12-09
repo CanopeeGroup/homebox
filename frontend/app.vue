@@ -7,7 +7,7 @@
     <NuxtLayout>
       <Html :lang="locale" :data-theme="theme || 'homebox'" />
       <Link rel="icon" :href="avatar || '/favicon.svg'" />
-      <Link rel="apple-touch-icon" href="/pwa-192x192.png" />
+      <Link rel="apple-touch-icon" href="/api/v1/branding/icon-192.png" />
       <Meta name="theme-color" content="#5b7f67" />
       <Link rel="manifest" href="/manifest.webmanifest" />
       <NuxtPage />

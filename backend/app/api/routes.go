@@ -109,6 +109,8 @@ func (a *app) mountRoutes(r *chi.Mux, chain *errchain.ErrChain, repos *repo.AllR
 		})))
 
 		r.Get("/branding", chain.ToHandlerFunc(v1Ctrl.HandleBrandingGet()))
+		r.Get("/branding/icon-192.png", chain.ToHandlerFunc(v1Ctrl.HandleBrandingIcon(192)))
+		r.Get("/branding/icon-512.png", chain.ToHandlerFunc(v1Ctrl.HandleBrandingIcon(512)))
 
 		r.Get("/currencies", chain.ToHandlerFunc(v1Ctrl.HandleCurrency()))
 

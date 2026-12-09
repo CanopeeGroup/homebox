@@ -3,6 +3,11 @@ package v1
 import (
 	"encoding/base64"
 	"errors"
+	"bytes"
+	"image"
+	"image/png"
+	"golang.org/x/image/draw"
+	_ "golang.org/x/image/webp"
 	"net/http"
 	"strings"
 	"unicode/utf8"
@@ -106,5 +111,55 @@ func (ctrl *V1Controller) HandleBrandingUpdate() errchain.HandlerFunc {
 			return validate.NewRequestError(err, http.StatusInternalServerError)
 		}
 		return server.JSON(w, http.StatusOK, brandingFromSettings(settings))
+	}
+}
+
+func (ctrl *V1Controller) HandleBrandingIcon(size int) errchain.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		w.Header().Set("Cache-Control", "no-store")
+		fallback := func() error {
+			target := "/pwa-192x192.png"
+			if size == 512 {
+				target = "/pwa-512x512.png"
+			}
+			http.Redirect(w, r, target, http.StatusTemporaryRedirect)
+			return nil
+		}
+		settings, err := ctrl.repo.Users.GetBranding(r.Context())
+		if err != nil {
+			return fallback()
+		}
+		_, payload, ok := strings.Cut(brandingFromSettings(settings).Avatar, ",")
+		if !ok {
+			return fallback()
+		}
+		raw, err := base64.StdEncoding.DecodeString(payload)
+		if err != nil {
+			return fallback()
+		}
+		cfg, _, err := image.DecodeConfig(bytes.NewReader(raw))
+		if err != nil || cfg.Width < 1 || cfg.Height < 1 || cfg.Width > 4096 || cfg.Height > 4096 {
+			return fallback()
+		}
+		src, _, err := image.Decode(bytes.NewReader(raw))
+		if err != nil {
+			return fallback()
+		}
+		width, height := size, size
+		if cfg.Width > cfg.Height {
+			height = max(1, size*cfg.Height/cfg.Width)
+		} else {
+			width = max(1, size*cfg.Width/cfg.Height)
+		}
+		dst := image.NewNRGBA(image.Rect(0, 0, size, size))
+		x, y := (size-width)/2, (size-height)/2
+		draw.CatmullRom.Scale(dst, image.Rect(x, y, x+width, y+height), src, src.Bounds(), draw.Over, nil)
+		var out bytes.Buffer
+		if err := png.Encode(&out, dst); err != nil {
+			return fallback()
+		}
+		w.Header().Set("Content-Type", "image/png")
+		_, err = w.Write(out.Bytes())
+		return err
 	}
 }
