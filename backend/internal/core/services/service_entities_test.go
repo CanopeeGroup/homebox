@@ -194,6 +194,13 @@ func TestImportCatalogCSVReplacesProductInSameLocation(t *testing.T) {
 	}
 	require.Equal(t, map[string][]float64{"Nouveau nom": {3}, "Autre emplacement": {4}}, quantities)
 
+	// Multiple source locations must not block importing that reference into a new one.
+	_, err = tSvc.Entities.ImportCatalogCSV(ctx, grp.ID, strings.NewReader(header+"A;D;Nouveau stock;"+ref+";2\n"), nil, nil)
+	require.NoError(t, err)
+	items, err = tRepos.Entities.GetAll(ctx, grp.ID)
+	require.NoError(t, err)
+	require.Len(t, lo.Filter(items, func(item repo.EntityOut, _ int) bool { return item.ModelNumber == ref }), 3)
+
 	moveRef := ref + "-MOVE"
 	_, err = tRepos.EntityTemplates.Create(ctx, grp.ID, repo.EntityTemplateCreate{Name: "Move test", DefaultModelNumber: &moveRef})
 	require.NoError(t, err)

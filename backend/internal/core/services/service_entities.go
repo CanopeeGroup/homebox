@@ -201,6 +201,17 @@ func (svc *EntityService) ImportCatalogCSV(ctx context.Context, gid uuid.UUID, d
 	return svc.csvImport(ctx, gid, data, corrections, progress, products)
 }
 
+// CSVImportRowError identifies a write failure without exposing database errors to clients.
+type CSVImportRowError struct {
+	Row      int
+	Ref      string
+	Location string
+	Err      error
+}
+
+func (e CSVImportRowError) Error() string { return fmt.Sprintf("CSV row %d: %v", e.Row, e.Err) }
+func (e CSVImportRowError) Unwrap() error { return e.Err }
+
 func (svc *EntityService) csvImport(ctx context.Context, gid uuid.UUID, data io.Reader, corrections map[int]uuid.UUID, progress func(int, int), products map[int]CSVProductCorrection) (int, error) {
 	// Serialize CSV imports so two uploads cannot create the same missing paths.
 	csvImportMu.Lock()
@@ -344,6 +355,9 @@ func (svc *EntityService) csvImport(ctx context.Context, gid uuid.UUID, data io.
 			progress(i, len(sheet.Rows))
 		}
 		row := sheet.Rows[i]
+		rowError := func(err error) error {
+			return CSVImportRowError{Row: i + 2, Ref: row.ModelNumber, Location: strings.Join(row.Location, " / "), Err: err}
+		}
 		if corrections == nil && !row.LocationOnly && strings.TrimSpace(row.Name) == "" {
 			row.Name = strings.TrimSpace(row.ModelNumber)
 		}
@@ -371,7 +385,7 @@ func (svc *EntityService) csvImport(ctx context.Context, gid uuid.UUID, data io.
 				rowSpan.End()
 				recordServiceSpanError(importSpan, wrapped)
 				recordServiceSpanError(span, wrapped)
-				return 0, wrapped
+				return finished, rowError(wrapped)
 			}
 
 			if exists {
@@ -400,7 +414,7 @@ func (svc *EntityService) csvImport(ctx context.Context, gid uuid.UUID, data io.
 						rowSpan.End()
 						recordServiceSpanError(importSpan, err)
 						recordServiceSpanError(span, err)
-						return 0, err
+						return finished, rowError(err)
 					}
 					id = newTag.ID
 					tagsCreated++
@@ -422,7 +436,7 @@ func (svc *EntityService) csvImport(ctx context.Context, gid uuid.UUID, data io.
 			rowSpan.End()
 			recordServiceSpanError(importSpan, wrapped)
 			recordServiceSpanError(span, wrapped)
-			return 0, wrapped
+			return finished, rowError(wrapped)
 		}
 
 		if row.LocationOnly {
@@ -440,7 +454,7 @@ func (svc *EntityService) csvImport(ctx context.Context, gid uuid.UUID, data io.
 				wrapped := fmt.Errorf("CSV row %d: %w", i+2, err)
 				recordServiceSpanError(rowSpan, wrapped)
 				rowSpan.End()
-				return finished, wrapped
+				return finished, rowError(err)
 			}
 			createRequired = matchingID == uuid.Nil
 		}
@@ -478,7 +492,7 @@ func (svc *EntityService) csvImport(ctx context.Context, gid uuid.UUID, data io.
 				rowSpan.End()
 				recordServiceSpanError(importSpan, err)
 				recordServiceSpanError(span, err)
-				return 0, err
+				return finished, rowError(err)
 			}
 		default:
 			if matchingID != uuid.Nil {
@@ -491,7 +505,7 @@ func (svc *EntityService) csvImport(ctx context.Context, gid uuid.UUID, data io.
 				rowSpan.End()
 				recordServiceSpanError(importSpan, err)
 				recordServiceSpanError(span, err)
-				return 0, err
+				return finished, rowError(err)
 			}
 		}
 
@@ -501,7 +515,7 @@ func (svc *EntityService) csvImport(ctx context.Context, gid uuid.UUID, data io.
 			rowSpan.End()
 			recordServiceSpanError(importSpan, wrapped)
 			recordServiceSpanError(span, wrapped)
-			return 0, wrapped
+			return finished, rowError(wrapped)
 		}
 		rowSpan.SetAttributes(attribute.String("entity.id", entity.ID.String()))
 
@@ -566,7 +580,7 @@ func (svc *EntityService) csvImport(ctx context.Context, gid uuid.UUID, data io.
 			rowSpan.End()
 			recordServiceSpanError(importSpan, err)
 			recordServiceSpanError(span, err)
-			return 0, err
+			return finished, rowError(err)
 		}
 
 		finished++

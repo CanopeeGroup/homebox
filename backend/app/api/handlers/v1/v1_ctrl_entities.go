@@ -563,7 +563,24 @@ func (ctrl *V1Controller) HandleEntitiesImport() errchain.HandlerFunc {
 			recordCtrlSpanError(span, err)
 			log.Err(err).Msg("failed to import entities")
 			if stream {
-				return json.NewEncoder(w).Encode(map[string]any{"type": "error", "message": "L’import a échoué. Certaines lignes peuvent avoir été enregistrées."})
+				message := "L’import a échoué. Certaines lignes peuvent avoir été enregistrées."
+				var rowErr services.CSVImportRowError
+				if errors.As(err, &rowErr) {
+					message = fmt.Sprintf("Échec à la ligne %d", rowErr.Row)
+					if rowErr.Ref != "" {
+						message += fmt.Sprintf(" · Référence %s", rowErr.Ref)
+					}
+					if rowErr.Location != "" {
+						message += fmt.Sprintf(" · Emplacement %s", rowErr.Location)
+					}
+					if errors.Is(rowErr, repo.ErrImportProductDuplicateAtLocation) {
+						message += " : plusieurs articles portent cette référence dans cet emplacement."
+					} else {
+						message += " : impossible d’enregistrer cette ligne."
+					}
+					message += fmt.Sprintf(" Lignes traitées avant l’erreur : %d.", count)
+				}
+				return json.NewEncoder(w).Encode(map[string]any{"type": "error", "message": message})
 			}
 			return validate.NewRequestError(err, http.StatusInternalServerError)
 		}

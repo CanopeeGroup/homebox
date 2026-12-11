@@ -3085,6 +3085,8 @@ func (r *EntityRepository) ResetProductQuantities(ctx context.Context, gid uuid.
 	return count, err
 }
 
+var ErrImportProductDuplicateAtLocation = fmt.Errorf("plusieurs articles portent cette référence dans le même emplacement")
+
 func (r *EntityRepository) FindImportProduct(ctx context.Context, gid, locationID uuid.UUID, reference string, allowMove bool) (uuid.UUID, error) {
 	query := r.db.Entity.Query().
 		Where(
@@ -3096,14 +3098,15 @@ func (r *EntityRepository) FindImportProduct(ctx context.Context, gid, locationI
 	if err == nil && len(ids) == 0 && allowMove {
 		ids, err = query.Limit(2).IDs(ctx)
 		if err == nil && len(ids) > 1 {
-			return uuid.Nil, fmt.Errorf("plusieurs produits portent la référence %q dans la collection : déplacement ambigu", reference)
+			// No unique source can be moved. Import into the requested location.
+			return uuid.Nil, nil
 		}
 	}
 	if err != nil || len(ids) == 0 {
 		return uuid.Nil, err
 	}
 	if len(ids) > 1 {
-		return uuid.Nil, fmt.Errorf("plusieurs produits portent la référence %q dans le même emplacement", reference)
+		return uuid.Nil, ErrImportProductDuplicateAtLocation
 	}
 	return ids[0], nil
 }
