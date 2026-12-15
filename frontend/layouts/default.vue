@@ -239,7 +239,6 @@
   import MdiPlus from "~icons/mdi/plus";
   import MdiLogout from "~icons/mdi/logout";
   import MdiFileDocumentMultiple from "~icons/mdi/file-document-multiple";
-  import MdiPrinter from "~icons/mdi/printer";
   import MdiHistory from "~icons/mdi/history";
   import MdiChevronRight from "~icons/mdi/chevron-right";
 
@@ -388,13 +387,6 @@
       to: "/templates",
     },
     {
-      icon: MdiPrinter,
-      id: 9,
-      active: computed(() => route.path === "/settings/etiquettes"),
-      name: computed(() => "Étiquettes"),
-      to: "/settings/etiquettes",
-    },
-    {
       icon: MdiHistory,
       id: 8,
       active: computed(() => route.path === "/journal"),
@@ -409,6 +401,7 @@
           route.path === "/settings" ||
           route.path === "/profile" ||
           route.path === "/settings/users" ||
+          route.path === "/settings/etiquettes" ||
           route.path.includes("/collection")
       ),
       name: computed(() => t("menu.settings")),
@@ -425,6 +418,12 @@
           active: computed(() => route.path.includes("/collection")),
           name: computed(() => t("menu.collection")),
           to: "/collection/members",
+        },
+        {
+          id: 75,
+          active: computed(() => route.path === "/settings/etiquettes"),
+          name: computed(() => "Étiquettes"),
+          to: "/settings/etiquettes",
         },
         ...(authCtx.user?.isSuperuser
           ? [
