@@ -39,11 +39,32 @@
     }
   }
   onMounted(loadModels);
+  const searchIndex = computed(() =>
+    models.value.map(model => ({
+      model,
+      code: model.code.toLowerCase(),
+      name: model.name.toLowerCase(),
+    }))
+  );
   const results = computed(() => {
-    const term = query.value.trim().toLowerCase();
-    return models.value.filter(
-      model => model.code.toLowerCase().includes(term) || model.name.toLowerCase().includes(term)
+    const terms = new Set(
+      query.value
+        .toLowerCase()
+        .split(";")
+        .map(term => term.trim())
+        .filter(Boolean)
     );
+    if (!terms.size) return models.value;
+    const matches = new Set<(typeof models.value)[number]>();
+    for (const term of terms) {
+      // Prefer exact codes in pasted lists so A216OR does not also select A216OR2.
+      const exact = query.value.includes(";") ? searchIndex.value.filter(entry => entry.code === term) : [];
+      const entries = exact.length
+        ? exact
+        : searchIndex.value.filter(entry => entry.code.includes(term) || entry.name.includes(term));
+      for (const entry of entries) matches.add(entry.model);
+    }
+    return Array.from(matches);
   });
   const modelsById = computed(() => new Map(models.value.map(model => [model.id, model])));
   // Set iteration preserves selection order independently of the filtered list.
@@ -133,8 +154,8 @@
         <input
           v-model="query"
           type="search"
-          aria-label="Rechercher un modèle"
-          placeholder="Rechercher par code article ou par nom"
+          aria-label="Rechercher un ou plusieurs modèles"
+          placeholder="Codes ou noms séparés par un point-virgule (ex. MSEL3006; A216OR)"
           class="w-full rounded-md border bg-background p-3"
         />
         <label class="flex items-center gap-3 py-3 font-medium"
