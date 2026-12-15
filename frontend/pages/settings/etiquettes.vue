@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import { useStorage } from "@vueuse/core";
   import BaseContainer from "@/components/Base/Container.vue";
   import BaseSectionHeader from "@/components/Base/SectionHeader.vue";
   import { Button } from "@/components/ui/button";
@@ -21,7 +22,25 @@
   const models = ref<(Label & { id: string })[]>([]);
   const loading = ref(true);
   const failed = ref(false);
+  const offset = useStorage("homebox-tsc-100-offset", { x: 0, y: 0 });
+  function millimeters(value: number) {
+    return Math.max(-15, Math.min(15, Number(value) || 0)) + "mm";
+  }
   const query = ref("");
+  function normalizeQuery(value: string) {
+    return value.replace(/[\s;]+/g, ";").replace(/^;/, "");
+  }
+  function updateQuery(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const raw = input.value;
+    const caret = input.selectionStart ?? raw.length;
+    query.value = normalizeQuery(raw);
+    if (raw !== query.value) {
+      input.value = query.value;
+      const position = normalizeQuery(raw.slice(0, caret)).length;
+      input.setSelectionRange(position, position);
+    }
+  }
   const selected = ref(new Set<string>());
   async function loadModels() {
     loading.value = true;
@@ -133,6 +152,36 @@
       Une étiquette par modèle. Sélectionnez l’imprimante TSC et le papier 100 × 100 mm dans le pilote. Imprimez à 100 %
       sans marges, en-têtes ni pieds de page.
     </p>
+    <details v-if="thermal" class="mb-4 text-sm">
+      <summary class="cursor-pointer font-medium">Ajuster le centrage TSC (mm)</summary>
+      <p class="my-2">
+        Valeurs positives vers la droite et le bas, négatives vers la gauche et le haut. Réglages mémorisés dans ce
+        navigateur pour l’impression uniquement.
+      </p>
+      <div class="flex flex-wrap items-center gap-3">
+        <label
+          >Horizontal
+          <input
+            v-model.number="offset.x"
+            type="number"
+            min="-15"
+            max="15"
+            step="0.5"
+            class="w-20 rounded border bg-background p-2"
+        /></label>
+        <label
+          >Vertical
+          <input
+            v-model.number="offset.y"
+            type="number"
+            min="-15"
+            max="15"
+            step="0.5"
+            class="w-20 rounded border bg-background p-2"
+        /></label>
+        <Button variant="outline" @click="offset = { x: 0, y: 0 }">Réinitialiser</Button>
+      </div>
+    </details>
     <p v-else class="mb-5 text-sm text-muted-foreground">
       Avery L7161 · A4 · 18 étiquettes par feuille · 63,5 × 46,6 mm. Imprimez à 100 % sans en-têtes ni pieds de page.
     </p>
@@ -152,11 +201,12 @@
     <div v-else class="grid gap-5 lg:grid-cols-[1fr_18rem]">
       <div class="min-w-0 rounded-lg border bg-card p-4">
         <input
-          v-model="query"
+          :value="query"
           type="search"
           aria-label="Rechercher un ou plusieurs modèles"
-          placeholder="Codes ou noms séparés par un point-virgule (ex. MSEL3006; A216OR)"
+          placeholder="MSEL3006;A216OR — Espace insère un point-virgule"
           class="w-full rounded-md border bg-background p-3"
+          @input="updateQuery"
         />
         <label class="flex items-center gap-3 py-3 font-medium"
           ><input type="checkbox" :checked="all" :disabled="!results.length" @change="toggleResults" />Tous les
@@ -192,7 +242,12 @@
     </div>
   </BaseContainer>
   <Teleport to="body">
-    <div v-if="labels.length" id="label-print" :data-thermal="thermal">
+    <div
+      v-if="labels.length"
+      id="label-print"
+      :data-thermal="thermal"
+      :style="{ '--tsc-x': millimeters(offset.x), '--tsc-y': millimeters(offset.y) }"
+    >
       <section v-for="(sheet, index) in sheets" :key="index">
         <div v-for="label in sheet" :key="label.id" data-product-label :data-thermal="thermal">
           <span :style="{ fontSize: labelSize(label.code, true) }">{{ label.code }}</span>
@@ -260,19 +315,24 @@
       break-before: page;
     }
     #label-print[data-thermal="true"] section {
-      width: 100%;
+      position: relative;
+      width: 100mm;
       height: 100mm;
-      display: grid;
-      grid-template: 100% / 100%;
-      place-items: center;
+      overflow: hidden;
+      break-inside: avoid;
       margin: 0;
       padding: 0;
     }
     #label-print[data-thermal="true"] [data-product-label] {
-      width: 100%;
-      max-width: 100mm;
-      height: 100%;
-      padding: 5mm;
+      position: absolute;
+      left: calc(50mm + var(--tsc-x, 0mm));
+      top: calc(50mm + var(--tsc-y, 0mm));
+      transform: translate(-50%, -50%);
+      width: 90mm;
+      height: auto;
+      max-height: 100mm;
+      margin: 0;
+      padding: 0;
       font-size: 26pt;
       gap: 8mm;
     }
