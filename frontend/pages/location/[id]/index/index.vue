@@ -189,6 +189,7 @@
     const { isCanceled } = await confirm.open(t("locations.location_items_delete_confirm"));
     if (isCanceled) return;
 
+    const parentId = location.value?.parent?.id;
     const deletedIds = collectLocationSubtreeIds(locationId.value);
     deletingLocation.value = true;
 
@@ -215,7 +216,11 @@
     }
 
     toast.success(t("locations.toast.location_deleted"));
-    await navigateTo("/locations");
+    try {
+      await navigateTo(parentId ? `/location/${parentId}` : "/locations", { replace: true });
+    } finally {
+      deletingLocation.value = false;
+    }
 
     // Reconcile the locally-pruned tree with the server after navigation.
     // Force a new request in case a mutation event started a tree refresh while
