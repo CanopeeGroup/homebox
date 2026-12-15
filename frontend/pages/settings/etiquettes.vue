@@ -34,7 +34,11 @@
       model => model.code.toLowerCase().includes(term) || model.name.toLowerCase().includes(term)
     );
   });
-  const labels = computed(() => models.value.filter(model => selected.value.has(model.id)));
+  const modelsById = computed(() => new Map(models.value.map(model => [model.id, model])));
+  // Set iteration preserves selection order independently of the filtered list.
+  const labels = computed(() =>
+    Array.from(selected.value, id => modelsById.value.get(id)).filter(model => model !== undefined)
+  );
   const sheets = computed(() =>
     Array.from({ length: Math.ceil(labels.value.length / 18) }, (_, i) => labels.value.slice(i * 18, (i + 1) * 18))
   );
