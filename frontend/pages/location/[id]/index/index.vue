@@ -4,6 +4,7 @@
   import type { ItemAttachment, TreeItem } from "~~/lib/api/types/data-contracts";
   import MdiArrowLeft from "~icons/mdi/arrow-left";
   import MdiPlus from "~icons/mdi/plus";
+  import MdiMapMarkerPlus from "~icons/mdi/map-marker-plus";
   import MdiPencil from "~icons/mdi/pencil";
   import MdiDelete from "~icons/mdi/delete";
   import { useDialog } from "@/components/ui/dialog-provider";
@@ -228,6 +229,10 @@
         baseType: "item",
       },
     });
+  }
+
+  function openCreateLocation() {
+    openDialog(DialogID.CreateEntity, { params: { baseType: "location" } });
   }
 
   function goToEdit() {
@@ -478,6 +483,10 @@
                 <span class="hidden md:inline">
                   {{ $t("components.location.create_item") }}
                 </span>
+              </Button>
+              <Button class="hidden lg:inline-flex" variant="outline" @click="openCreateLocation">
+                <MdiMapMarkerPlus />
+                Nouvel Emplacement
               </Button>
               <Button class="w-9 md:w-auto" @click="goToEdit">
                 <MdiPencil name="mdi-pencil" />
