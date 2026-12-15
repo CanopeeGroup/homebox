@@ -239,6 +239,7 @@
   import MdiPlus from "~icons/mdi/plus";
   import MdiLogout from "~icons/mdi/logout";
   import MdiFileDocumentMultiple from "~icons/mdi/file-document-multiple";
+  import MdiPrinter from "~icons/mdi/printer";
   import MdiHistory from "~icons/mdi/history";
   import MdiChevronRight from "~icons/mdi/chevron-right";
 
@@ -385,6 +386,13 @@
       active: computed(() => route.path === "/templates"),
       name: computed(() => t("menu.templates")),
       to: "/templates",
+    },
+    {
+      icon: MdiPrinter,
+      id: 9,
+      active: computed(() => route.path === "/settings/etiquettes"),
+      name: computed(() => "Étiquettes"),
+      to: "/settings/etiquettes",
     },
     {
       icon: MdiHistory,
