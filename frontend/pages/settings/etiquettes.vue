@@ -73,6 +73,26 @@
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 30000);
   }
+  function labelSize(value: string, code = false) {
+    if (!thermal.value) return fontSize(value) / 12 + "em";
+    // The preview and print use the same proportions, with 26 pt as the print base.
+    const length = value.length;
+    const points =
+      code && length <= 10
+        ? 32
+        : length <= 30
+          ? 26
+          : length <= 60
+            ? 22
+            : length <= 95
+              ? 18
+              : length <= 150
+                ? 15
+                : length <= 200
+                  ? 12
+                  : 10;
+    return points / 26 + "em";
+  }
   function printLabels() {
     window.print();
   }
@@ -137,10 +157,10 @@
       <aside>
         <h2 class="mb-2 font-medium">Aperçu de la première étiquette</h2>
         <div data-product-label :data-thermal="thermal" class="rounded border">
-          <span :style="{ fontSize: fontSize(labels[0]?.code ?? '') / 12 + 'em' }">{{
+          <span :style="{ fontSize: labelSize(labels[0]?.code ?? '', true) }">{{
             labels[0]?.code ?? "CODE ARTICLE"
           }}</span>
-          <span :style="{ fontSize: fontSize(labels[0]?.name ?? '') / 12 + 'em' }">{{
+          <span :style="{ fontSize: labelSize(labels[0]?.name ?? '') }">{{
             labels[0]?.name ?? "RÉFÉRENCE DU PRODUIT"
           }}</span>
         </div>
@@ -153,9 +173,9 @@
   <Teleport to="body">
     <div v-if="labels.length" id="label-print" :data-thermal="thermal">
       <section v-for="(sheet, index) in sheets" :key="index">
-        <div v-for="label in sheet" :key="label.id" data-product-label>
-          <span :style="{ fontSize: fontSize(label.code) / 12 + 'em' }">{{ label.code }}</span>
-          <span :style="{ fontSize: fontSize(label.name) / 12 + 'em' }">{{ label.name }}</span>
+        <div v-for="label in sheet" :key="label.id" data-product-label :data-thermal="thermal">
+          <span :style="{ fontSize: labelSize(label.code, true) }">{{ label.code }}</span>
+          <span :style="{ fontSize: labelSize(label.name) }">{{ label.name }}</span>
         </div>
       </section>
     </div>
@@ -185,6 +205,20 @@
   [data-product-label][data-thermal="true"] {
     height: 63.5mm;
     padding: 3.175mm;
+    font-size: 16.51pt;
+    gap: 5.08mm;
+    align-items: center;
+    line-height: 1.1;
+  }
+  [data-product-label][data-thermal="true"] span {
+    width: 100%;
+    text-wrap: balance;
+  }
+  [data-product-label][data-thermal="true"] span:first-child {
+    font-weight: 700;
+  }
+  [data-product-label][data-thermal="true"] span:empty {
+    display: none;
   }
   #label-print {
     display: none;
@@ -205,15 +239,21 @@
       break-before: page;
     }
     #label-print[data-thermal="true"] section {
-      width: 100mm;
+      width: 100%;
+      height: 100mm;
+      display: grid;
+      grid-template: 100% / 100%;
+      place-items: center;
       margin: 0;
+      padding: 0;
     }
     #label-print[data-thermal="true"] [data-product-label] {
-      width: 100mm;
-      height: 100mm;
+      width: 100%;
+      max-width: 100mm;
+      height: 100%;
       padding: 5mm;
-      font-size: 18.9pt;
-      gap: 28.35pt;
+      font-size: 26pt;
+      gap: 8mm;
     }
     #label-print[data-thermal="false"] section {
       display: grid;
