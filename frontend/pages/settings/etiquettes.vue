@@ -5,7 +5,18 @@
   import { excel, word, fontSize, type Label } from "@/lib/templates/labels";
 
   definePageMeta({ middleware: ["auth"] });
-  useHead({ title: "Étiquettes" });
+  const printFormat = ref("avery");
+  const thermal = computed(() => printFormat.value === "tsc");
+  useHead(() => ({
+    title: "Étiquettes",
+    style: [
+      {
+        textContent: thermal.value
+          ? "@page { size: 100mm 100mm; margin: 0; }"
+          : "@page { size: A4 portrait; margin: 8.7mm 0 8mm; }",
+      },
+    ],
+  }));
   const api = useUserApi();
   const models = ref<(Label & { id: string })[]>([]);
   const loading = ref(true);
@@ -39,9 +50,12 @@
   const labels = computed(() =>
     Array.from(selected.value, id => modelsById.value.get(id)).filter(model => model !== undefined)
   );
-  const sheets = computed(() =>
-    Array.from({ length: Math.ceil(labels.value.length / 18) }, (_, i) => labels.value.slice(i * 18, (i + 1) * 18))
-  );
+  const sheets = computed(() => {
+    const count = thermal.value ? 1 : 18;
+    return Array.from({ length: Math.ceil(labels.value.length / count) }, (_, i) =>
+      labels.value.slice(i * count, (i + 1) * count)
+    );
+  });
   const all = computed(() => results.value.length > 0 && results.value.every(model => selected.value.has(model.id)));
   function toggleResults() {
     const next = new Set(selected.value);
@@ -55,7 +69,7 @@
   function download(format: "docx" | "xlsx") {
     const link = document.createElement("a");
     link.href = URL.createObjectURL(format === "docx" ? word(labels.value) : excel(labels.value));
-    link.download = "Etiquettes-L7161." + format;
+    link.download = (thermal.value ? "Etiquettes-TSC-100x100." : "Etiquettes-L7161.") + format;
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 30000);
   }
@@ -67,14 +81,29 @@
 <template>
   <BaseContainer>
     <BaseSectionHeader>Étiquettes</BaseSectionHeader>
-    <p class="mb-5 text-sm text-muted-foreground">
+    <label class="mb-2 flex flex-wrap items-center gap-3 font-medium">
+      Format d’impression
+      <select v-model="printFormat" class="rounded-md border bg-background p-2">
+        <option value="avery">Avery L7161 · A4</option>
+        <option value="tsc">TSC · 100 × 100 mm</option>
+      </select>
+    </label>
+    <p v-if="thermal" class="mb-5 text-sm text-muted-foreground">
+      Une étiquette par modèle. Sélectionnez l’imprimante TSC et le papier 100 × 100 mm dans le pilote. Imprimez à 100 %
+      sans marges, en-têtes ni pieds de page.
+    </p>
+    <p v-else class="mb-5 text-sm text-muted-foreground">
       Avery L7161 · A4 · 18 étiquettes par feuille · 63,5 × 46,6 mm. Imprimez à 100 % sans en-têtes ni pieds de page.
     </p>
     <div class="mb-5 flex flex-wrap items-center gap-3">
       <Button :disabled="!labels.length" @click="printLabels">Imprimer</Button>
-      <Button variant="outline" :disabled="!labels.length" @click="download('docx')">Word (.docx)</Button>
+      <Button v-if="!thermal" variant="outline" :disabled="!labels.length" @click="download('docx')"
+        >Word (.docx)</Button
+      >
       <Button variant="outline" :disabled="!labels.length" @click="download('xlsx')">Excel (.xlsx)</Button>
-      <span aria-live="polite">{{ labels.length }} étiquette(s) · {{ sheets.length }} feuille(s)</span>
+      <span aria-live="polite"
+        >{{ labels.length }} étiquette(s)<template v-if="!thermal"> · {{ sheets.length }} feuille(s)</template></span
+      >
       <Button v-if="labels.length" variant="ghost" @click="selected.clear()">Tout désélectionner</Button>
     </div>
     <p v-if="loading">Chargement des modèles…</p>
@@ -107,11 +136,11 @@
       </div>
       <aside>
         <h2 class="mb-2 font-medium">Aperçu de la première étiquette</h2>
-        <div data-product-label class="rounded border">
-          <span :style="{ fontSize: fontSize(labels[0]?.code ?? '') + 'pt' }">{{
+        <div data-product-label :data-thermal="thermal" class="rounded border">
+          <span :style="{ fontSize: fontSize(labels[0]?.code ?? '') / 12 + 'em' }">{{
             labels[0]?.code ?? "CODE ARTICLE"
           }}</span>
-          <span :style="{ fontSize: fontSize(labels[0]?.name ?? '') + 'pt' }">{{
+          <span :style="{ fontSize: fontSize(labels[0]?.name ?? '') / 12 + 'em' }">{{
             labels[0]?.name ?? "RÉFÉRENCE DU PRODUIT"
           }}</span>
         </div>
@@ -122,11 +151,11 @@
     </div>
   </BaseContainer>
   <Teleport to="body">
-    <div v-if="labels.length" id="avery-print">
+    <div v-if="labels.length" id="label-print" :data-thermal="thermal">
       <section v-for="(sheet, index) in sheets" :key="index">
         <div v-for="label in sheet" :key="label.id" data-product-label>
-          <span :style="{ fontSize: fontSize(label.code) + 'pt' }">{{ label.code }}</span>
-          <span :style="{ fontSize: fontSize(label.name) + 'pt' }">{{ label.name }}</span>
+          <span :style="{ fontSize: fontSize(label.code) / 12 + 'em' }">{{ label.code }}</span>
+          <span :style="{ fontSize: fontSize(label.name) / 12 + 'em' }">{{ label.name }}</span>
         </div>
       </section>
     </div>
@@ -153,29 +182,40 @@
     overflow: hidden;
     break-inside: avoid;
   }
-  #avery-print {
+  [data-product-label][data-thermal="true"] {
+    height: 63.5mm;
+    padding: 3.175mm;
+  }
+  #label-print {
     display: none;
   }
   @media print {
-    @page {
-      size: A4 portrait;
-      margin: 8.7mm 0 8mm;
-    }
-    :global(body:has(> #avery-print) > :not(#avery-print)) {
+    :global(body:has(> #label-print) > :not(#label-print)) {
       display: none !important;
     }
-    :global(body:has(> #avery-print)) {
+    :global(body:has(> #label-print)) {
       margin: 0 !important;
       padding: 0 !important;
       overflow: visible !important;
     }
-    #avery-print {
+    #label-print {
       display: block;
     }
-    #avery-print section + section {
+    #label-print section + section {
       break-before: page;
     }
-    #avery-print section {
+    #label-print[data-thermal="true"] section {
+      width: 100mm;
+      margin: 0;
+    }
+    #label-print[data-thermal="true"] [data-product-label] {
+      width: 100mm;
+      height: 100mm;
+      padding: 5mm;
+      font-size: 18.9pt;
+      gap: 28.35pt;
+    }
+    #label-print[data-thermal="false"] section {
       display: grid;
       grid-template-columns: repeat(3, 63.5mm);
       column-gap: 2.5mm;
