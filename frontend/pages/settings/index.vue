@@ -1,5 +1,6 @@
 <script setup lang="ts">
   import { useI18n } from "vue-i18n";
+  import MdiPrinter from "~icons/mdi/printer";
   import MdiAccount from "~icons/mdi/account";
   import MdiAccountGroup from "~icons/mdi/account-group";
   import MdiAccountMultiple from "~icons/mdi/account-multiple";
@@ -25,6 +26,12 @@
       label: t("menu.collection"),
       description: t("settings.sections.collection"),
       icon: MdiAccountGroup,
+    },
+    {
+      to: "/settings/etiquettes",
+      label: "Étiquettes",
+      description: "Imprimer des étiquettes Avery L7161 ou exporter les modèles vers Word et Excel.",
+      icon: MdiPrinter,
     },
     ...(auth.user?.isSuperuser
       ? [
