@@ -113,6 +113,11 @@
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 30000);
   }
+  function labelName(name: string) {
+    if (!thermal.value) return name;
+    // Keep the finish together on a centered line, including any adjacent punctuation.
+    return name.replace(/\s*\b(vieux)\s+(bronze)\b([.,)]*)\s*/gi, "\n$1\u00a0$2$3\n").trim();
+  }
   function labelSize(value: string, code = false) {
     if (!thermal.value) return fontSize(value) / 12 + "em";
     // The preview and print use the same proportions, with 26 pt as the print base.
@@ -232,7 +237,7 @@
             labels[0]?.code ?? "CODE ARTICLE"
           }}</span>
           <span :style="{ fontSize: labelSize(labels[0]?.name ?? '') }">{{
-            labels[0]?.name ?? "RÉFÉRENCE DU PRODUIT"
+            labelName(labels[0]?.name ?? "RÉFÉRENCE DU PRODUIT")
           }}</span>
         </div>
         <p v-if="labels.some(label => !label.code)" class="mt-3 text-sm">
@@ -251,7 +256,7 @@
       <section v-for="(sheet, index) in sheets" :key="index">
         <div v-for="label in sheet" :key="label.id" data-product-label :data-thermal="thermal">
           <span :style="{ fontSize: labelSize(label.code, true) }">{{ label.code }}</span>
-          <span :style="{ fontSize: labelSize(label.name) }">{{ label.name }}</span>
+          <span :style="{ fontSize: labelSize(label.name) }">{{ labelName(label.name) }}</span>
         </div>
       </section>
     </div>
@@ -288,6 +293,11 @@
   }
   [data-product-label][data-thermal="true"] span {
     width: 100%;
+    text-align: center;
+    text-wrap: balance;
+  }
+  [data-product-label][data-thermal="true"] span:last-child {
+    white-space: pre-line;
     text-wrap: balance;
   }
   [data-product-label][data-thermal="true"] span:first-child {
@@ -325,14 +335,12 @@
     }
     #label-print[data-thermal="true"] [data-product-label] {
       position: absolute;
-      left: calc(50mm + var(--tsc-x, 0mm));
-      top: calc(50mm + var(--tsc-y, 0mm));
-      transform: translate(-50%, -50%);
-      width: 90mm;
-      height: auto;
-      max-height: 100mm;
+      left: var(--tsc-x, 0mm);
+      top: var(--tsc-y, 0mm);
+      width: 100mm;
+      height: 100mm;
       margin: 0;
-      padding: 0;
+      padding: 5mm;
       font-size: 26pt;
       gap: 8mm;
     }
