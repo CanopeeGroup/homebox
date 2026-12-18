@@ -90,27 +90,11 @@
     return [...ids];
   }
 
-  function currentTreeLocationIds(): Set<string> | null {
-    if (locationStore.tree === null) return null;
-
-    const ids = new Set<string>();
-    const walk = (nodes: TreeItem[]) => {
-      for (const node of nodes) {
-        if (node.type !== "location") continue;
-        ids.add(node.id);
-        walk(node.children ?? []);
-      }
-    };
-
-    walk(locationStore.tree);
-    return ids;
-  }
-
   async function hydrateLocationPageCache(id: string) {
     const revision = locationStore.dataRevision;
     if (!id) return;
 
-    const validLocationIds = currentTreeLocationIds();
+    const validLocationIds = locationStore.treeLocationIds;
 
     // Once the authoritative tree no longer contains an ID, never resurrect
     // that deleted location from IndexedDB/history on desktop or mobile.
@@ -123,9 +107,15 @@
     }
 
     const [cachedDetail, cachedChildren, cachedItems] = await Promise.all([
-      readPersistentCache<any>(persistentCacheKey(`location-detail:${id}`), LOCATION_PAGE_CACHE_MAX_AGE_MS),
-      readPersistentCache<any[]>(persistentCacheKey(`location-children:${id}`), LOCATION_PAGE_CACHE_MAX_AGE_MS),
-      readPersistentCache<any[]>(persistentCacheKey(`location-items:${id}`), LOCATION_PAGE_CACHE_MAX_AGE_MS),
+      locationDetailCache.value[id]
+        ? null
+        : readPersistentCache<any>(persistentCacheKey(`location-detail:${id}`), LOCATION_PAGE_CACHE_MAX_AGE_MS),
+      childLocationCache.value[id]
+        ? null
+        : readPersistentCache<any[]>(persistentCacheKey(`location-children:${id}`), LOCATION_PAGE_CACHE_MAX_AGE_MS),
+      locationItemCache.value[id]
+        ? null
+        : readPersistentCache<any[]>(persistentCacheKey(`location-items:${id}`), LOCATION_PAGE_CACHE_MAX_AGE_MS),
     ]);
 
     if (revision !== locationStore.dataRevision) return;
@@ -148,10 +138,10 @@
   // request. This survives long mobile/tablet idle periods where the browser
   // may discard the JavaScript heap while keeping IndexedDB intact.
   await hydrateLocationPageCache(locationId.value);
-  const hadCachedLocationPage =
-    !!locationDetailCache.value[locationId.value] ||
-    !!childLocationCache.value[locationId.value] ||
-    !!locationItemCache.value[locationId.value];
+  const initialId = locationId.value;
+  const hadDetail = !!locationDetailCache.value[initialId];
+  const hadChildren = !!childLocationCache.value[initialId];
+  const hadItems = !!locationItemCache.value[initialId];
 
   const { data: location, refresh: refreshLocation } = useAsyncData(
     () => `location_${locationId.value}`,
@@ -396,6 +386,7 @@
 
   watch(locationId, async id => {
     await hydrateLocationPageCache(id);
+    if (locationId.value !== id) return;
 
     // Make the persistent copy visible immediately on route changes. The
     // useAsyncData requests still run and replace it with fresh server data.
@@ -405,12 +396,11 @@
   });
 
   onMounted(() => {
-    if (!hadCachedLocationPage) return;
-
-    // IndexedDB is display-first, not authoritative. Revalidate silently in
-    // the background so a long-idle tab feels instant but still converges on
-    // the latest server state.
-    void Promise.all([refreshLocation(), refreshChildLocations(), refreshItemList()]);
+    // Uncached resources already ran their initial request in useAsyncData.
+    if (locationId.value !== initialId) return;
+    if (hadDetail) void refreshLocation();
+    if (hadChildren) void refreshChildLocations();
+    if (hadItems) void refreshItemList();
   });
 </script>
 

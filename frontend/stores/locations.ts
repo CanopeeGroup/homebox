@@ -13,11 +13,31 @@ export const useLocationStore = defineStore("locations", {
     treeRevision: 0,
     dataRevision: 0,
     refreshLocationsPromise: null as Promise<void> | null,
-    refreshParentsPromise: null as Promise<ReturnType<ItemsApi["getLocations"]> extends Promise<infer R> ? R : never> | null,
-    refreshChildrenPromise: null as Promise<ReturnType<ItemsApi["getLocations"]> extends Promise<infer R> ? R : never> | null,
+    refreshParentsPromise: null as Promise<
+      ReturnType<ItemsApi["getLocations"]> extends Promise<infer R> ? R : never
+    > | null,
+    refreshChildrenPromise: null as Promise<
+      ReturnType<ItemsApi["getLocations"]> extends Promise<infer R> ? R : never
+    > | null,
     refreshTreePromise: null as Promise<ReturnType<ItemsApi["getTree"]> extends Promise<infer R> ? R : never> | null,
   }),
   getters: {
+    // Pinia reuses this index across visits until the tree changes.
+    treeLocationIds(state): Set<string> | null {
+      if (state.tree === null) return null;
+
+      const ids = new Set<string>();
+      const walk = (nodes: TreeItem[]) => {
+        for (const node of nodes) {
+          if (node.type !== "location") continue;
+          ids.add(node.id);
+          walk(node.children ?? []);
+        }
+      };
+
+      walk(state.tree);
+      return ids;
+    },
     /**
      * locations represents the locations that are currently in the store. The store is
      * synched with the server by intercepting the API calls and updating on the

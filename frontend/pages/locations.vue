@@ -27,16 +27,24 @@
     initialLoading.value = !hadTree;
 
     try {
-      // Render the browser cache immediately when available, then refresh once
-      // for this page mount (typically the post-login landing page).
+      // Start the server request without waiting for IndexedDB on cold starts.
+      // A late cache hit must never overwrite a fresh tree or a collection switch.
       if (!hadTree) {
-        const cached = await readPersistentCache<TreeItem[]>(persistentCacheKey("location-tree"), 24 * 60 * 60 * 1000);
-        if (cached && revision === locationStore.dataRevision) locationStore.tree = cached;
+        const treeRevision = locationStore.treeRevision;
+        void readPersistentCache<TreeItem[]>(persistentCacheKey("location-tree"), 24 * 60 * 60 * 1000)
+          .then(cached => {
+            if (
+              cached &&
+              locationStore.tree === null &&
+              revision === locationStore.dataRevision &&
+              treeRevision === locationStore.treeRevision
+            )
+              locationStore.tree = cached;
+          })
+          .catch(() => {
+            /* The server can still supply the tree. */
+          });
       }
-
-      // This page only renders the tree. Fetching the two flat location lists
-      // here duplicated large API responses on phones/tablets without improving
-      // the initial render. Other screens load those datasets on demand.
       await locationStore.refreshTree(true);
     } finally {
       initialLoading.value = false;
